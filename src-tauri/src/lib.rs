@@ -1,0 +1,1029 @@
+pub mod app_detector;
+pub mod audio;
+pub mod llm;
+pub mod output;
+pub mod pipeline;
+pub mod storage;
+pub mod stt;
+
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::Emitter;
+use tauri::Manager;
+use tauri_plugin_autostart::MacosLauncher;
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_store::StoreExt;
+use tracing_subscriber::EnvFilter;
+
+use std::sync::{Arc, Mutex};
+
+/// Cached hotkey mode to avoid loading config from disk on every keypress.
+/// Updated whenever config is saved.
+struct HotkeyModeCache(Arc<Mutex<String>>);
+
+/// Cached close_to_tray setting to avoid blocking I/O in the window close handler.
+struct CloseToTrayCache(Arc<Mutex<bool>>);
+
+/// Managed tray icon handle for dynamic menu/tooltip updates.
+pub struct TrayHandle {
+    pub tray: Mutex<tauri::tray::TrayIcon>,
+}
+
+/// Persisted window position and size.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+struct WindowState {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+}
+
+/// Build (or rebuild) the system tray menu based on current state.
+fn build_tray_menu(
+    app: &tauri::AppHandle,
+    is_recording: bool,
+    window_visible: bool,
+) -> Result<Menu<tauri::Wry>, Box<dyn std::error::Error>> {
+    let show_hide = MenuItem::with_id(
+        app,
+        "show_hide",
+        if window_visible {
+            "Hide Window"
+        } else {
+            "Show Window"
+        },
+        true,
+        None::<&str>,
+    )?;
+    let sep1 = PredefinedMenuItem::separator(app)?;
+    let record = MenuItem::with_id(
+        app,
+        "record",
+        if is_recording {
+            "Stop Recording"
+        } else {
+            "Start Recording"
+        },
+        true,
+        None::<&str>,
+    )?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+    let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
+    let history = MenuItem::with_id(app, "history", "History", true, None::<&str>)?;
+    let account = MenuItem::with_id(app, "account", "Account", true, None::<&str>)?;
+    let sep3 = PredefinedMenuItem::separator(app)?;
+    let about = MenuItem::with_id(app, "about", "About OpenTypeless", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+
+    let menu = Menu::with_items(
+        app,
+        &[
+            &show_hide, &sep1, &record, &sep2, &settings, &history, &account, &sep3, &about, &quit,
+        ],
+    )?;
+    Ok(menu)
+}
+
+/// Rebuild the tray menu and update tooltip based on pipeline state.
+pub fn refresh_tray(app: &tauri::AppHandle) {
+    let is_recording = app
+        .try_state::<pipeline::PipelineHandle>()
+        .map(|p| p.current_state() == pipeline::PipelineState::Recording)
+        .unwrap_or(false);
+    let window_visible = app
+        .get_webview_window("main")
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false);
+
+    if let Some(tray_handle) = app.try_state::<TrayHandle>() {
+        if let Ok(tray) = tray_handle.tray.lock() {
+            if let Ok(menu) = build_tray_menu(app, is_recording, window_visible) {
+                let _ = tray.set_menu(Some(menu));
+            }
+        }
+    }
+}
+
+#[tauri::command]
+async fn start_recording(state: tauri::State<'_, pipeline::PipelineHandle>) -> Result<(), String> {
+    state.start().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn stop_recording(state: tauri::State<'_, pipeline::PipelineHandle>) -> Result<(), String> {
+    state.stop().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn abort_recording(state: tauri::State<'_, pipeline::PipelineHandle>) -> Result<(), String> {
+    state.abort();
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_config(
+    state: tauri::State<'_, storage::ConfigManager>,
+) -> Result<storage::AppConfig, String> {
+    state.load().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn update_config(
+    state: tauri::State<'_, storage::ConfigManager>,
+    cache: tauri::State<'_, HotkeyModeCache>,
+    close_tray_cache: tauri::State<'_, CloseToTrayCache>,
+    config: storage::AppConfig,
+) -> Result<(), String> {
+    *cache.0.lock().unwrap_or_else(|e| e.into_inner()) = config.hotkey_mode.clone();
+    *close_tray_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = config.close_to_tray;
+    state.save(&config).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn test_stt_connection(
+    api_key: String,
+    _provider: String,
+) -> Result<bool, String> {
+    if api_key.is_empty() {
+        return Ok(false);
+    }
+
+    let silent_pcm = vec![0u8; 3200];
+    let wav = stt::whisper_compat::WhisperCompatProvider::build_wav(&silent_pcm, 16000);
+    let file_part = reqwest::multipart::Part::bytes(wav)
+        .file_name("test.wav")
+        .mime_str("audio/wav")
+        .map_err(|e| e.to_string())?;
+    let form = reqwest::multipart::Form::new()
+        .text("model", "whisper-large-v3-turbo".to_string())
+        .part("file", file_part);
+
+    let client = reqwest::Client::new();
+    let resp = client
+        .post("https://api.groq.com/openai/v1/audio/transcriptions")
+        .header("Authorization", format!("Bearer {}", api_key))
+        .multipart(form)
+        .timeout(std::time::Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(resp.status().is_success())
+}
+
+#[tauri::command]
+async fn test_llm_connection(
+    api_key: String,
+    _provider: String,
+    _base_url: String,
+    _model: String,
+) -> Result<bool, String> {
+    if api_key.is_empty() {
+        return Ok(false);
+    }
+
+    let client = reqwest::Client::new();
+    let url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+    let body = serde_json::json!({
+        "model": "gemini-2.5-flash",
+        "messages": [{"role": "user", "content": "hi"}],
+        "max_tokens": 1
+    });
+
+    let resp = client
+        .post(url)
+        .header("Authorization", format!("Bearer {}", api_key))
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .timeout(std::time::Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    Ok(resp.status().is_success())
+}
+
+#[tauri::command]
+async fn fetch_llm_models(api_key: String, base_url: String) -> Result<Vec<String>, String> {
+    if base_url.is_empty() {
+        return Ok(vec![]);
+    }
+
+    // Validate base_url is a proper HTTP(S) URL
+    let parsed = url::Url::parse(&base_url).map_err(|e| format!("Invalid base URL: {e}"))?;
+    if parsed.scheme() != "https" && parsed.scheme() != "http" {
+        return Err("Base URL must use http or https scheme".to_string());
+    }
+
+    let client = reqwest::Client::new();
+    let url = format!("{}/models", base_url.trim_end_matches('/'));
+
+    let resp = client
+        .get(&url)
+        .header("Authorization", format!("Bearer {}", api_key))
+        .timeout(std::time::Duration::from_secs(10))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !resp.status().is_success() {
+        return Ok(vec![]);
+    }
+
+    let body: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+
+    // OpenAI-compatible: { data: [{ id: "model-name" }] }
+    // Ollama-compatible: { models: [{ name: "model-name" }] }
+    let mut models: Vec<String> = Vec::new();
+
+    if let Some(data) = body.get("data").and_then(|d| d.as_array()) {
+        for item in data {
+            if let Some(id) = item.get("id").and_then(|v| v.as_str()) {
+                models.push(id.to_string());
+            }
+        }
+    } else if let Some(data) = body.get("models").and_then(|d| d.as_array()) {
+        for item in data {
+            if let Some(name) = item.get("name").and_then(|v| v.as_str()) {
+                models.push(name.to_string());
+            }
+        }
+    }
+
+    models.sort();
+    Ok(models)
+}
+
+#[tauri::command]
+async fn bench_stt_connection(
+    api_key: String,
+    _provider: String,
+) -> Result<u32, String> {
+    if api_key.is_empty() {
+        return Err("API key is empty".to_string());
+    }
+
+    let silent_pcm = vec![0u8; 3200];
+    let wav = stt::whisper_compat::WhisperCompatProvider::build_wav(&silent_pcm, 16000);
+    let file_part = reqwest::multipart::Part::bytes(wav)
+        .file_name("test.wav")
+        .mime_str("audio/wav")
+        .map_err(|e| e.to_string())?;
+    let form = reqwest::multipart::Form::new()
+        .text("model", "whisper-large-v3-turbo".to_string())
+        .part("file", file_part);
+
+    let client = reqwest::Client::new();
+    let t0 = std::time::Instant::now();
+    let resp = client
+        .post("https://api.groq.com/openai/v1/audio/transcriptions")
+        .header("Authorization", format!("Bearer {}", api_key))
+        .multipart(form)
+        .timeout(std::time::Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    let elapsed = t0.elapsed().as_millis() as u32;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+    Ok(elapsed)
+}
+
+#[tauri::command]
+async fn bench_llm_connection(
+    api_key: String,
+    _provider: String,
+    _base_url: String,
+    _model: String,
+) -> Result<u32, String> {
+    if api_key.is_empty() {
+        return Err("API key is empty".to_string());
+    }
+
+    let client = reqwest::Client::new();
+    let url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+    let body = serde_json::json!({
+        "model": "gemini-2.5-flash",
+        "messages": [{"role": "user", "content": "hi"}],
+        "max_tokens": 1
+    });
+
+    let t0 = std::time::Instant::now();
+    let resp = client
+        .post(url)
+        .header("Authorization", format!("Bearer {}", api_key))
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .timeout(std::time::Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    let elapsed = t0.elapsed().as_millis() as u32;
+
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+
+    Ok(elapsed)
+}
+
+#[tauri::command]
+async fn get_history(
+    state: tauri::State<'_, storage::HistoryStore>,
+    limit: u32,
+    offset: u32,
+) -> Result<Vec<storage::HistoryEntry>, String> {
+    state.list(limit, offset).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn clear_history(state: tauri::State<'_, storage::HistoryStore>) -> Result<(), String> {
+    state.clear().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_dictionary(
+    state: tauri::State<'_, storage::DictionaryStore>,
+) -> Result<Vec<storage::DictionaryEntry>, String> {
+    state.list().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn add_dictionary_entry(
+    state: tauri::State<'_, storage::DictionaryStore>,
+    word: String,
+) -> Result<(), String> {
+    let word = word.trim().to_string();
+    if word.is_empty() {
+        return Err("Word cannot be empty".to_string());
+    }
+    if word.len() > 100 {
+        return Err("Word is too long (max 100 characters)".to_string());
+    }
+    state.add(&word).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn remove_dictionary_entry(
+    state: tauri::State<'_, storage::DictionaryStore>,
+    id: i64,
+) -> Result<(), String> {
+    state.remove(id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_auto_start(
+    app: tauri::AppHandle,
+    config_state: tauri::State<'_, storage::ConfigManager>,
+    enabled: bool,
+) -> Result<(), String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let autolaunch = app.autolaunch();
+    if enabled {
+        autolaunch.enable().map_err(|e| e.to_string())?;
+    } else {
+        autolaunch.disable().map_err(|e| e.to_string())?;
+    }
+    let mut config = config_state.load().await.map_err(|e| e.to_string())?;
+    config.auto_start = enabled;
+    config_state
+        .save(&config)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn update_hotkey(
+    app: tauri::AppHandle,
+    config_state: tauri::State<'_, storage::ConfigManager>,
+    hotkey: String,
+) -> Result<(), String> {
+    let new_shortcut =
+        parse_hotkey(&hotkey).ok_or_else(|| format!("Invalid hotkey: {}", hotkey))?;
+
+    // Unregister all existing shortcuts, then register the new one
+    // (the global handler from with_handler is still active)
+    app.global_shortcut()
+        .unregister_all()
+        .map_err(|e| e.to_string())?;
+    app.global_shortcut()
+        .register(new_shortcut)
+        .map_err(|e| e.to_string())?;
+
+    // Save updated hotkey to config
+    let mut config = config_state.load().await.map_err(|e| e.to_string())?;
+    config.hotkey = hotkey;
+    config_state
+        .save(&config)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    Ok(())
+}
+
+/// Temporarily unregister all global shortcuts so the webview can capture key events.
+#[tauri::command]
+fn pause_hotkey(app: tauri::AppHandle) -> Result<(), String> {
+    app.global_shortcut()
+        .unregister_all()
+        .map_err(|e| e.to_string())
+}
+
+/// Re-register the current hotkey from config after recording is done.
+#[tauri::command]
+async fn resume_hotkey(
+    app: tauri::AppHandle,
+    config_state: tauri::State<'_, storage::ConfigManager>,
+) -> Result<(), String> {
+    let config = config_state.load().await.map_err(|e| e.to_string())?;
+    let shortcut = parse_hotkey(&config.hotkey).unwrap_or_else(default_shortcut);
+    // Ensure clean state, then register
+    let _ = app.global_shortcut().unregister_all();
+    app.global_shortcut()
+        .register(shortcut)
+        .map_err(|e| e.to_string())
+}
+
+// ─── Hotkey parsing ───
+
+fn default_shortcut() -> Shortcut {
+    let default_hotkey = storage::AppConfig::default().hotkey;
+    let fallback = {
+        #[cfg(target_os = "macos")]
+        {
+            Shortcut::new(Some(Modifiers::ALT), Code::Slash)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Shortcut::new(Some(Modifiers::CONTROL), Code::Slash)
+        }
+    };
+    parse_hotkey(&default_hotkey).unwrap_or(fallback)
+}
+
+fn build_shortcut_handler(
+    app_handle: tauri::AppHandle,
+) -> impl Fn(&tauri::AppHandle, &Shortcut, tauri_plugin_global_shortcut::ShortcutEvent)
+       + Send
+       + Sync
+       + 'static {
+    move |_app, _shortcut, event| {
+        let handle = app_handle.clone();
+        match event.state {
+            ShortcutState::Pressed => {
+                let hotkey_mode = handle
+                    .state::<HotkeyModeCache>()
+                    .0
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+                tauri::async_runtime::spawn(async move {
+                    let pipeline = handle.state::<pipeline::PipelineHandle>();
+
+                    if hotkey_mode == "toggle" {
+                        if pipeline.current_state() == pipeline::PipelineState::Idle {
+                            if let Err(e) = pipeline.start().await {
+                                tracing::error!("Failed to start recording: {}", e);
+                                let _ = handle.emit("pipeline:error", e.to_string());
+                            }
+                        } else if let Err(e) = pipeline.stop().await {
+                            tracing::error!("Failed to stop recording: {}", e);
+                            let _ = handle.emit("pipeline:error", e.to_string());
+                        }
+                    } else if let Err(e) = pipeline.start().await {
+                        tracing::error!("Failed to start recording: {}", e);
+                        let _ = handle.emit("pipeline:error", e.to_string());
+                    }
+                });
+            }
+            ShortcutState::Released => {
+                let hotkey_mode = handle
+                    .state::<HotkeyModeCache>()
+                    .0
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+                if hotkey_mode != "toggle" {
+                    tauri::async_runtime::spawn(async move {
+                        let pipeline = handle.state::<pipeline::PipelineHandle>();
+                        if let Err(e) = pipeline.stop().await {
+                            tracing::error!("Failed to stop recording: {}", e);
+                            let _ = handle.emit("pipeline:error", e.to_string());
+                        }
+                    });
+                }
+            }
+        }
+    }
+}
+
+fn parse_hotkey(s: &str) -> Option<Shortcut> {
+    let parts: Vec<&str> = s.split('+').map(|p| p.trim()).collect();
+    if parts.is_empty() {
+        return None;
+    }
+
+    let mut modifiers = Modifiers::empty();
+    let key_str = parts.last()?;
+
+    for &part in &parts[..parts.len() - 1] {
+        match part.to_lowercase().as_str() {
+            "alt" => modifiers |= Modifiers::ALT,
+            "ctrl" | "control" => modifiers |= Modifiers::CONTROL,
+            "shift" => modifiers |= Modifiers::SHIFT,
+            "meta" | "super" | "win" | "cmd" => modifiers |= Modifiers::META,
+            _ => return None,
+        }
+    }
+
+    let code = match key_str.to_lowercase().as_str() {
+        "space" => Code::Space,
+        "tab" => Code::Tab,
+        "enter" | "return" => Code::Enter,
+        "backspace" => Code::Backspace,
+        "escape" | "esc" => Code::Escape,
+        "delete" => Code::Delete,
+        "insert" => Code::Insert,
+        "home" => Code::Home,
+        "end" => Code::End,
+        "pageup" => Code::PageUp,
+        "pagedown" => Code::PageDown,
+        "arrowup" | "up" => Code::ArrowUp,
+        "arrowdown" | "down" => Code::ArrowDown,
+        "arrowleft" | "left" => Code::ArrowLeft,
+        "arrowright" | "right" => Code::ArrowRight,
+        "f1" => Code::F1,
+        "f2" => Code::F2,
+        "f3" => Code::F3,
+        "f4" => Code::F4,
+        "f5" => Code::F5,
+        "f6" => Code::F6,
+        "f7" => Code::F7,
+        "f8" => Code::F8,
+        "f9" => Code::F9,
+        "f10" => Code::F10,
+        "f11" => Code::F11,
+        "f12" => Code::F12,
+        "a" => Code::KeyA,
+        "b" => Code::KeyB,
+        "c" => Code::KeyC,
+        "d" => Code::KeyD,
+        "e" => Code::KeyE,
+        "f" => Code::KeyF,
+        "g" => Code::KeyG,
+        "h" => Code::KeyH,
+        "i" => Code::KeyI,
+        "j" => Code::KeyJ,
+        "k" => Code::KeyK,
+        "l" => Code::KeyL,
+        "m" => Code::KeyM,
+        "n" => Code::KeyN,
+        "o" => Code::KeyO,
+        "p" => Code::KeyP,
+        "q" => Code::KeyQ,
+        "r" => Code::KeyR,
+        "s" => Code::KeyS,
+        "t" => Code::KeyT,
+        "u" => Code::KeyU,
+        "v" => Code::KeyV,
+        "w" => Code::KeyW,
+        "x" => Code::KeyX,
+        "y" => Code::KeyY,
+        "z" => Code::KeyZ,
+        "0" => Code::Digit0,
+        "1" => Code::Digit1,
+        "2" => Code::Digit2,
+        "3" => Code::Digit3,
+        "4" => Code::Digit4,
+        "5" => Code::Digit5,
+        "6" => Code::Digit6,
+        "7" => Code::Digit7,
+        "8" => Code::Digit8,
+        "9" => Code::Digit9,
+        "/" | "slash" => Code::Slash,
+        "\\" | "backslash" => Code::Backslash,
+        "." | "period" => Code::Period,
+        "," | "comma" => Code::Comma,
+        ";" | "semicolon" => Code::Semicolon,
+        "'" | "quote" => Code::Quote,
+        "`" | "backquote" => Code::Backquote,
+        "-" | "minus" => Code::Minus,
+        "=" | "equal" => Code::Equal,
+        "[" | "bracketleft" => Code::BracketLeft,
+        "]" | "bracketright" => Code::BracketRight,
+        _ => return None,
+    };
+
+    let mods = if modifiers.is_empty() {
+        None
+    } else {
+        Some(modifiers)
+    };
+    Some(Shortcut::new(mods, code))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_hotkey_ctrl_slash() {
+        let s = parse_hotkey("Ctrl+/");
+        assert!(s.is_some());
+        let s = s.unwrap();
+        assert_eq!(s.mods, Modifiers::CONTROL);
+        assert_eq!(s.key, Code::Slash);
+    }
+
+    #[test]
+    fn test_parse_hotkey_ctrl_shift_a() {
+        let s = parse_hotkey("Ctrl+Shift+A");
+        assert!(s.is_some());
+        let s = s.unwrap();
+        assert_eq!(s.mods, Modifiers::CONTROL | Modifiers::SHIFT);
+        assert_eq!(s.key, Code::KeyA);
+    }
+
+    #[test]
+    fn test_parse_hotkey_case_insensitive() {
+        let s = parse_hotkey("cTrL+/");
+        assert!(s.is_some());
+        let s = s.unwrap();
+        assert_eq!(s.mods, Modifiers::CONTROL);
+        assert_eq!(s.key, Code::Slash);
+    }
+
+    #[test]
+    fn test_parse_hotkey_f_keys() {
+        for (key, expected) in [("F1", Code::F1), ("F12", Code::F12)] {
+            let s = parse_hotkey(&format!("Ctrl+{}", key));
+            assert!(s.is_some(), "Failed to parse Ctrl+{}", key);
+            assert_eq!(s.unwrap().key, expected);
+        }
+    }
+
+    #[test]
+    fn test_parse_hotkey_meta_modifier() {
+        for name in ["Meta", "Super", "Win", "Cmd"] {
+            let s = parse_hotkey(&format!("{}+A", name));
+            assert!(s.is_some(), "Failed to parse {}+A", name);
+            assert_eq!(s.unwrap().mods, Modifiers::SUPER);
+        }
+    }
+
+    #[test]
+    fn test_parse_hotkey_no_modifier() {
+        let s = parse_hotkey("A");
+        assert!(s.is_some());
+        assert_eq!(s.unwrap().mods, Modifiers::empty());
+    }
+
+    #[test]
+    fn test_parse_hotkey_invalid_key() {
+        let s = parse_hotkey("Alt+InvalidKey");
+        assert!(s.is_none());
+    }
+
+    #[test]
+    fn test_parse_hotkey_empty_string() {
+        let s = parse_hotkey("");
+        assert!(s.is_none());
+    }
+
+    #[test]
+    fn test_parse_hotkey_digits() {
+        let s = parse_hotkey("Ctrl+0");
+        assert!(s.is_some());
+        assert_eq!(s.unwrap().key, Code::Digit0);
+
+        let s = parse_hotkey("Ctrl+9");
+        assert!(s.is_some());
+        assert_eq!(s.unwrap().key, Code::Digit9);
+    }
+
+    #[test]
+    fn test_parse_hotkey_navigation_keys() {
+        for (key, expected) in [
+            ("Enter", Code::Enter),
+            ("Tab", Code::Tab),
+            ("Escape", Code::Escape),
+            ("Backspace", Code::Backspace),
+            ("Delete", Code::Delete),
+            ("Up", Code::ArrowUp),
+            ("Down", Code::ArrowDown),
+        ] {
+            let s = parse_hotkey(&format!("Alt+{}", key));
+            assert!(s.is_some(), "Failed to parse Alt+{}", key);
+            assert_eq!(s.unwrap().key, expected);
+        }
+    }
+}
+pub fn run() {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::from_default_env().add_directive(
+                "opentypeless=debug"
+                    .parse()
+                    .expect("static directive is valid"),
+            ),
+        )
+        .init();
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_sql::Builder::default().build())
+        .plugin(tauri_plugin_store::Builder::default().build())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            // Deep-link URL forwarding is handled automatically by the
+            // "deep-link" feature of single-instance plugin.
+            // Just focus the main window so the user sees the result.
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
+        .setup(|app| {
+            // Open devtools only when the "devtools" feature is explicitly enabled
+            #[cfg(feature = "devtools")]
+            {
+                if let Some(window) = app.get_webview_window("main") {
+                    window.open_devtools();
+                }
+                if let Some(window) = app.get_webview_window("capsule") {
+                    window.open_devtools();
+                }
+            }
+
+            let app_handle = app.handle().clone();
+
+            // Initialize data directory and database
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
+            let db_path = data_dir.join("opentypeless.db");
+
+            // Initialize stores
+            let config_manager = storage::ConfigManager::new(app_handle.clone());
+            let history_store = storage::HistoryStore::new(db_path.clone())
+                .map_err(|e| anyhow::anyhow!("Failed to init history store: {}", e))?;
+            let dictionary_store = storage::DictionaryStore::new(db_path)
+                .map_err(|e| anyhow::anyhow!("Failed to init dictionary store: {}", e))?;
+            let pipeline_handle = pipeline::PipelineHandle::new(app_handle.clone());
+
+            // Load initial config to get hotkey
+            let initial_config =
+                tauri::async_runtime::block_on(config_manager.load()).unwrap_or_default();
+            let shortcut = parse_hotkey(&initial_config.hotkey).unwrap_or_else(default_shortcut);
+
+            app.manage(config_manager);
+            app.manage(history_store);
+            app.manage(dictionary_store);
+            app.manage(pipeline_handle);
+            app.manage(HotkeyModeCache(Arc::new(Mutex::new(
+                initial_config.hotkey_mode.clone(),
+            ))));
+            app.manage(CloseToTrayCache(Arc::new(Mutex::new(
+                initial_config.close_to_tray,
+            ))));
+
+            // Sync auto-start state with system
+            {
+                use tauri_plugin_autostart::ManagerExt;
+                let autolaunch = app.handle().autolaunch();
+                let is_enabled = autolaunch.is_enabled().unwrap_or(false);
+                if initial_config.auto_start && !is_enabled {
+                    let _ = autolaunch.enable();
+                } else if !initial_config.auto_start && is_enabled {
+                    let _ = autolaunch.disable();
+                }
+            }
+
+            // Register global shortcut from config
+            let handler = build_shortcut_handler(app_handle.clone());
+            app.handle().plugin(
+                tauri_plugin_global_shortcut::Builder::new()
+                    .with_handler(handler)
+                    .build(),
+            )?;
+            if let Err(e) = app.global_shortcut().register(shortcut) {
+                tracing::warn!(
+                    "Failed to register shortcut '{}' (may be occupied): {e}",
+                    initial_config.hotkey
+                );
+            }
+
+            // System tray
+            let tray_menu = build_tray_menu(&app_handle, false, true)
+                .map_err(|e| anyhow::anyhow!("Failed to build tray menu: {}", e))?;
+
+            let tray = TrayIconBuilder::new()
+                .icon(
+                    app.default_window_icon()
+                        .expect("default window icon missing")
+                        .clone(),
+                )
+                .menu(&tray_menu)
+                .tooltip("OpenTypeless")
+                .on_menu_event(move |app, event| match event.id.as_ref() {
+                    "quit" => {
+                        app.exit(0);
+                    }
+                    "show_hide" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let visible = window.is_visible().unwrap_or(false);
+                            if visible {
+                                let _ = window.hide();
+                            } else {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                            }
+                            refresh_tray(app);
+                        }
+                    }
+                    "record" => {
+                        let handle = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let pipeline = handle.state::<pipeline::PipelineHandle>();
+                            if pipeline.current_state() == pipeline::PipelineState::Idle {
+                                if let Err(e) = pipeline.start().await {
+                                    tracing::error!("Tray start recording failed: {}", e);
+                                }
+                            } else if pipeline.current_state() == pipeline::PipelineState::Recording
+                            {
+                                if let Err(e) = pipeline.stop().await {
+                                    tracing::error!("Tray stop recording failed: {}", e);
+                                }
+                            }
+                        });
+                    }
+                    "settings" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.emit("tray:settings", ());
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                            refresh_tray(app);
+                        }
+                    }
+                    "history" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.emit("tray:history", ());
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                            refresh_tray(app);
+                        }
+                    }
+                    "account" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.emit("navigate", "#/account");
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                            refresh_tray(app);
+                        }
+                    }
+                    "about" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.emit("tray:about", ());
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                            refresh_tray(app);
+                        }
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    let should_show = matches!(
+                        event,
+                        TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        } | TrayIconEvent::DoubleClick {
+                            button: MouseButton::Left,
+                            ..
+                        }
+                    );
+                    if should_show {
+                        let app = tray.app_handle();
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                            refresh_tray(app);
+                        }
+                    }
+                })
+                .build(app)?;
+
+            app.manage(TrayHandle {
+                tray: Mutex::new(tray),
+            });
+
+            // Close-to-tray: intercept window close
+            if let Some(main_window) = app.get_webview_window("main") {
+                let handle = app.handle().clone();
+                main_window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        let close_to_tray = *handle
+                            .state::<CloseToTrayCache>()
+                            .0
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner());
+                        if close_to_tray {
+                            api.prevent_close();
+                            // Save window state before hiding (skip if minimized)
+                            if let Some(w) = handle.get_webview_window("main") {
+                                if let (Ok(pos), Ok(size)) = (w.outer_position(), w.outer_size()) {
+                                    if pos.x > -1000
+                                        && pos.y > -1000
+                                        && size.width >= 720
+                                        && size.height >= 480
+                                    {
+                                        let ws = WindowState {
+                                            x: pos.x,
+                                            y: pos.y,
+                                            width: size.width,
+                                            height: size.height,
+                                        };
+                                        if let Ok(store) = handle.store("settings.json") {
+                                            if let Ok(val) = serde_json::to_value(&ws) {
+                                                store.set("window_state", val);
+                                                let _ = store.save();
+                                            }
+                                        }
+                                    }
+                                }
+                                let _ = w.hide();
+                            }
+                            refresh_tray(&handle);
+                        }
+                    }
+                });
+            }
+
+            // Restore window state from previous session
+            if let Ok(store) = app.handle().store("settings.json") {
+                if let Some(val) = store.get("window_state") {
+                    if let Ok(ws) = serde_json::from_value::<WindowState>(val.clone()) {
+                        // Validate: skip if coordinates are off-screen (e.g. -32000 from minimized state)
+                        if ws.x > -1000 && ws.y > -1000 && ws.width >= 720 && ws.height >= 480 {
+                            if let Some(window) = app.get_webview_window("main") {
+                                let _ = window.set_position(tauri::Position::Physical(
+                                    tauri::PhysicalPosition::new(ws.x, ws.y),
+                                ));
+                                let _ = window.set_size(tauri::Size::Physical(
+                                    tauri::PhysicalSize::new(ws.width, ws.height),
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Start minimized: only show window if not configured to start minimized
+            if !initial_config.start_minimized {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
+
+            tracing::info!("OpenTypeless started");
+
+            // P1-2: Pre-warm HTTP connection pool in background
+            let warm_handle = app_handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let pipeline = warm_handle.state::<pipeline::PipelineHandle>();
+                pipeline.pre_warm().await;
+            });
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            start_recording,
+            stop_recording,
+            abort_recording,
+            get_config,
+            update_config,
+            test_stt_connection,
+            test_llm_connection,
+            bench_stt_connection,
+            bench_llm_connection,
+            fetch_llm_models,
+            get_history,
+            clear_history,
+            get_dictionary,
+            add_dictionary_entry,
+            remove_dictionary_entry,
+            update_hotkey,
+            pause_hotkey,
+            resume_hotkey,
+            set_auto_start,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

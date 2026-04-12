@@ -1,0 +1,95 @@
+import { useTranslation } from 'react-i18next'
+import { useAppStore } from '../../stores/appStore'
+import { LANGUAGES, LLM_PROVIDER_LABEL, STT_PROVIDER_LABEL, TARGET_LANGUAGES } from '../../lib/constants'
+import { FormField } from './shared/FormField'
+import { Toggle } from './shared/Toggle'
+
+export function LlmPane() {
+  const config = useAppStore((s) => s.config)
+  const updateConfig = useAppStore((s) => s.updateConfig)
+  const { t } = useTranslation()
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-[12px] border border-border bg-bg-secondary/50 px-3 py-3 text-[12px] text-text-secondary">
+        <p>{t('settings.storedLocally')}</p>
+        <p className="mt-1">
+          {STT_PROVIDER_LABEL} + {LLM_PROVIDER_LABEL}
+        </p>
+      </div>
+
+      <FormField label={t('settings.speechRecognition')}>
+        <input
+          type="password"
+          value={config.stt_api_key}
+          onChange={(e) => updateConfig({ stt_api_key: e.target.value })}
+          placeholder={t('settings.enterApiKey')}
+          className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+        />
+      </FormField>
+
+      <FormField label={t('settings.sttLanguage')}>
+        <select
+          value={config.stt_language}
+          onChange={(e) => updateConfig({ stt_language: e.target.value })}
+          className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+        >
+          {LANGUAGES.map((l) => (
+            <option key={l.value} value={l.value}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+      </FormField>
+
+      <FormField label={t('settings.aiPolish')}>
+        <input
+          type="password"
+          value={config.llm_api_key}
+          onChange={(e) => updateConfig({ llm_api_key: e.target.value })}
+          placeholder={t('settings.enterApiKey')}
+          className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+        />
+      </FormField>
+
+      <div className="space-y-3 pt-1">
+        <Toggle
+          checked={config.polish_enabled}
+          onChange={(checked) => updateConfig({ polish_enabled: checked })}
+          label={t('settings.enableAiPolish')}
+        />
+        <Toggle
+          checked={config.translate_enabled}
+          onChange={(checked) => updateConfig({ translate_enabled: checked })}
+          label={t('settings.translationMode')}
+        />
+        <Toggle
+          checked={config.selected_text_enabled}
+          onChange={(checked) => updateConfig({ selected_text_enabled: checked })}
+          label={t('settings.selectedTextContext')}
+        />
+        {config.selected_text_enabled && (
+          <p className="text-[11px] text-text-tertiary -mt-1 ml-[52px]">
+            {t('settings.selectedTextContextDesc')}
+          </p>
+        )}
+      </div>
+
+      {config.translate_enabled && (
+        <FormField label={t('settings.targetLanguage')}>
+          <select
+            value={config.target_lang}
+            onChange={(e) => updateConfig({ target_lang: e.target.value })}
+            className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+          >
+            {TARGET_LANGUAGES.map((l) => (
+              <option key={l.value} value={l.value}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </FormField>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,69 @@
+import { useAppStore } from '../../stores/appStore'
+import { LANGUAGES, LLM_PROVIDER_LABEL, STT_PROVIDER_LABEL } from '../../lib/constants'
+
+export function KeySetupStep() {
+  const config = useAppStore((s) => s.config)
+  const updateConfig = useAppStore((s) => s.updateConfig)
+
+  return (
+    <div className="space-y-5">
+      <Field
+        label="Speech Recognition API Key"
+        hint={`Used for ${STT_PROVIDER_LABEL}`}
+      >
+        <input
+          type="password"
+          value={config.stt_api_key}
+          onChange={(e) => updateConfig({ stt_api_key: e.target.value })}
+          placeholder="Enter STT API Key..."
+          className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+        />
+      </Field>
+
+      <Field label="Speech Language">
+        <select
+          value={config.stt_language}
+          onChange={(e) => updateConfig({ stt_language: e.target.value })}
+          className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+        >
+          {LANGUAGES.map((l) => (
+            <option key={l.value} value={l.value}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      <Field
+        label="AI Rewrite API Key"
+        hint={`Used for ${LLM_PROVIDER_LABEL}`}
+      >
+        <input
+          type="password"
+          value={config.llm_api_key}
+          onChange={(e) => updateConfig({ llm_api_key: e.target.value })}
+          placeholder="Enter LLM API Key..."
+          className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+        />
+      </Field>
+    </div>
+  )
+}
+
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string
+  hint?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div>
+      <label className="block text-[13px] font-medium text-text-secondary mb-2">{label}</label>
+      {children}
+      {hint ? <p className="text-[11px] text-text-tertiary mt-1.5">{hint}</p> : null}
+    </div>
+  )
+}
