@@ -75,7 +75,7 @@ impl WhisperCompatProvider {
 #[async_trait]
 impl SttProvider for WhisperCompatProvider {
     async fn connect(&mut self, config: &SttConfig) -> Result<()> {
-        if config.api_key.is_empty() {
+        if config.access_token.is_empty() {
             anyhow::bail!("{} API key is empty", self.provider_config.provider_name);
         }
         self.stt_config = Some(config.clone());
@@ -149,7 +149,7 @@ impl SttProvider for WhisperCompatProvider {
         let resp = self
             .client
             .post(self.provider_config.endpoint)
-            .header("Authorization", format!("Bearer {}", config.api_key))
+            .header("Authorization", format!("Bearer {}", config.access_token))
             .multipart(form)
             .timeout(std::time::Duration::from_secs(60))
             .send()

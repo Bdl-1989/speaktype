@@ -141,33 +141,17 @@ async fn update_config(
 
 #[tauri::command]
 async fn test_stt_connection(
-    api_key: String,
+    app_id: String,
+    access_token: String,
     _provider: String,
 ) -> Result<bool, String> {
-    if api_key.is_empty() {
+    if app_id.is_empty() || access_token.is_empty() {
         return Ok(false);
     }
 
-    let silent_pcm = vec![0u8; 3200];
-    let wav = stt::whisper_compat::WhisperCompatProvider::build_wav(&silent_pcm, 16000);
-    let file_part = reqwest::multipart::Part::bytes(wav)
-        .file_name("test.wav")
-        .mime_str("audio/wav")
-        .map_err(|e| e.to_string())?;
-    let form = reqwest::multipart::Form::new()
-        .text("model", "whisper-large-v3-turbo".to_string())
-        .part("file", file_part);
-
-    let client = reqwest::Client::new();
-    let resp = client
-        .post("https://api.groq.com/openai/v1/audio/transcriptions")
-        .header("Authorization", format!("Bearer {}", api_key))
-        .multipart(form)
-        .timeout(std::time::Duration::from_secs(15))
-        .send()
+    Ok(stt::doubao::DoubaoProvider::probe(&app_id, &access_token)
         .await
-        .map_err(|e| e.to_string())?;
-    Ok(resp.status().is_success())
+        .is_ok())
 }
 
 #[tauri::command]
@@ -255,37 +239,19 @@ async fn fetch_llm_models(api_key: String, base_url: String) -> Result<Vec<Strin
 
 #[tauri::command]
 async fn bench_stt_connection(
-    api_key: String,
+    app_id: String,
+    access_token: String,
     _provider: String,
 ) -> Result<u32, String> {
-    if api_key.is_empty() {
-        return Err("API key is empty".to_string());
+    if app_id.is_empty() || access_token.is_empty() {
+        return Err("App ID or Access Token is empty".to_string());
     }
 
-    let silent_pcm = vec![0u8; 3200];
-    let wav = stt::whisper_compat::WhisperCompatProvider::build_wav(&silent_pcm, 16000);
-    let file_part = reqwest::multipart::Part::bytes(wav)
-        .file_name("test.wav")
-        .mime_str("audio/wav")
-        .map_err(|e| e.to_string())?;
-    let form = reqwest::multipart::Form::new()
-        .text("model", "whisper-large-v3-turbo".to_string())
-        .part("file", file_part);
-
-    let client = reqwest::Client::new();
     let t0 = std::time::Instant::now();
-    let resp = client
-        .post("https://api.groq.com/openai/v1/audio/transcriptions")
-        .header("Authorization", format!("Bearer {}", api_key))
-        .multipart(form)
-        .timeout(std::time::Duration::from_secs(15))
-        .send()
+    stt::doubao::DoubaoProvider::probe(&app_id, &access_token)
         .await
         .map_err(|e| e.to_string())?;
     let elapsed = t0.elapsed().as_millis() as u32;
-    if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status()));
-    }
     Ok(elapsed)
 }
 

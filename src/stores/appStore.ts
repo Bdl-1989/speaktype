@@ -22,7 +22,8 @@ export interface DictionaryEntry {
 }
 
 export interface AppConfig {
-  stt_api_key: string
+  stt_app_id: string
+  stt_access_token: string
   stt_language: string
   llm_api_key: string
   polish_enabled: boolean
@@ -103,7 +104,8 @@ const isMac =
   typeof navigator !== 'undefined' && navigator.platform.toUpperCase().indexOf('MAC') >= 0
 
 const defaultConfig: AppConfig = {
-  stt_api_key: '',
+  stt_app_id: '',
+  stt_access_token: '',
   stt_language: 'multi',
   llm_api_key: '',
   polish_enabled: true,

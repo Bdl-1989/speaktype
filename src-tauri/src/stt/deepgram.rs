@@ -48,7 +48,7 @@ impl SttProvider for DeepgramProvider {
         let url = Self::build_url(config);
         let request = http::Request::builder()
             .uri(&url)
-            .header("Authorization", format!("Token {}", config.api_key))
+            .header("Authorization", format!("Token {}", config.access_token))
             .header("Host", "api.deepgram.com")
             .header("Connection", "Upgrade")
             .header("Upgrade", "websocket")

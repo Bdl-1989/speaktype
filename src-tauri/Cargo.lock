@@ -3293,9 +3293,11 @@ dependencies = [
  "anyhow",
  "arboard",
  "async-trait",
+ "base64 0.22.1",
  "chrono",
  "cpal",
  "enigo",
+ "flate2",
  "futures-util",
  "http",
  "reqwest 0.12.28",
@@ -3317,6 +3319,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "uuid",
  "windows-sys 0.59.0",
 ]
 

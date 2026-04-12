@@ -1,16 +1,18 @@
 pub mod assemblyai;
 pub mod deepgram;
+pub mod doubao;
 pub mod whisper_compat;
 
 use anyhow::Result;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use whisper_compat::{WhisperCompatConfig, WhisperCompatProvider};
+use doubao::DoubaoProvider;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SttConfig {
-    pub api_key: String,
+    pub app_id: String,
+    pub access_token: String,
     pub language: Option<String>,
     pub smart_format: bool,
     pub sample_rate: u32,
@@ -19,7 +21,8 @@ pub struct SttConfig {
 impl Default for SttConfig {
     fn default() -> Self {
         Self {
-            api_key: String::new(),
+            app_id: String::new(),
+            access_token: String::new(),
             language: None,
             smart_format: true,
             sample_rate: 16000,
@@ -50,16 +53,8 @@ pub fn create_provider(
     _provider_name: &str,
     client: Option<reqwest::Client>,
 ) -> Box<dyn SttProvider> {
-    let make = |cfg: WhisperCompatConfig| -> Box<dyn SttProvider> {
-        match client {
-            Some(ref c) => Box::new(WhisperCompatProvider::with_client(cfg, c.clone())),
-            None => Box::new(WhisperCompatProvider::new(cfg)),
-        }
-    };
-    make(WhisperCompatConfig {
-        provider_name: "Groq Whisper",
-        endpoint: "https://api.groq.com/openai/v1/audio/transcriptions",
-        model: "whisper-large-v3-turbo",
-        extra_fields: &[],
-    })
+    match client {
+        Some(c) => Box::new(DoubaoProvider::with_client(c)),
+        None => Box::new(DoubaoProvider::new()),
+    }
 }

@@ -28,7 +28,11 @@ export function Onboarding() {
   ]
 
   const canNext =
-    step === 0 || step === 2 || (config.stt_api_key.trim().length > 0 && config.llm_api_key.trim().length > 0)
+    step === 0 ||
+    step === 2 ||
+    (config.stt_app_id.trim().length > 0 &&
+      config.stt_access_token.trim().length > 0 &&
+      config.llm_api_key.trim().length > 0)
 
   const handleNext = async () => {
     if (step < TOTAL_STEPS - 1) {

@@ -138,7 +138,10 @@ impl PipelineHandle {
     /// Stops audio capture, forces state to Idle, and signals any
     /// ongoing stop() to exit early via abort_flag.
     pub fn abort(&self) {
-        tracing::info!("Pipeline abort requested (current state: {:?})", self.current_state());
+        tracing::info!(
+            "Pipeline abort requested (current state: {:?})",
+            self.current_state()
+        );
 
         // Set abort flag so any running stop() exits early
         self.abort_flag.store(true, Ordering::SeqCst);
@@ -156,7 +159,10 @@ impl PipelineHandle {
         self.stt_done.notify_one();
 
         // Clear accumulated text
-        self.accumulated_text.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.accumulated_text
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
 
         // Force state to Idle — emits pipeline:state event to sync frontend
         self.set_state(PipelineState::Idle);
@@ -278,15 +284,16 @@ impl PipelineHandle {
             .unwrap_or_else(|e| e.into_inner()) = Some(dict_words);
 
         tracing::debug!(
-            "Pipeline using fixed STT provider, stt_key_len={}, stt_lang={}",
-            config_data.stt_api_key.len(),
+            "Pipeline using fixed STT provider, stt_app_id_len={}, stt_token_len={}, stt_lang={}",
+            config_data.stt_app_id.len(),
+            config_data.stt_access_token.len(),
             config_data.stt_language
         );
 
-        if config_data.stt_api_key.is_empty() {
+        if config_data.stt_app_id.is_empty() || config_data.stt_access_token.is_empty() {
             let _ = self.app_handle.emit(
                 "pipeline:error",
-                "STT API key is not configured. Please set it in Settings → Speech Recognition.",
+                "Doubao App ID or Access Token is not configured. Please set it in Settings → Speech Recognition.",
             );
             *self
                 .preloaded_config
@@ -306,7 +313,8 @@ impl PipelineHandle {
 
         // P0-3: Pre-connect STT provider before spawning task
         let stt_config = SttConfig {
-            api_key: config_data.stt_api_key.clone(),
+            app_id: config_data.stt_app_id.clone(),
+            access_token: config_data.stt_access_token.clone(),
             language: if config_data.stt_language == "multi" {
                 None
             } else {
@@ -316,8 +324,7 @@ impl PipelineHandle {
             sample_rate: 16000,
         };
 
-        let mut provider =
-            stt::create_provider("groq-whisper", Some(self.shared_client.clone()));
+        let mut provider = stt::create_provider("doubao-speech", Some(self.shared_client.clone()));
         if let Err(e) = provider.connect(&stt_config).await {
             tracing::error!("STT connect failed: {}", e);
             let _ = self
@@ -779,7 +786,7 @@ impl PipelineHandle {
     pub async fn pre_warm(&self) {
         let config = self.load_config().await;
 
-        let stt_endpoint = "https://api.groq.com/openai/v1/audio/transcriptions".to_string();
+        let stt_endpoint = "https://openspeech.bytedance.com/api/v3/sauc/bigmodel".to_string();
         tracing::debug!("Pre-warming HTTP connection to {}", stt_endpoint);
         let _ = self
             .shared_client

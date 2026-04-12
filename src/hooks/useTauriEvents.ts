@@ -40,8 +40,10 @@ export function useTauriEvents() {
     addListener<string>('llm:chunk', appendPolishedChunk)
     addListener<PipelineState>('pipeline:state', (state) => {
       setPipelineState(state)
-      if (state === 'idle') {
+      if (state === 'recording') {
         setPipelineError(null)
+      }
+      if (state === 'idle') {
         getHistory(200, 0)
           .then(setHistory)
           .catch((err) => {

@@ -1,6 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../../stores/appStore'
-import { LANGUAGES, LLM_PROVIDER_LABEL, STT_PROVIDER_LABEL, TARGET_LANGUAGES } from '../../lib/constants'
+import {
+  LANGUAGES,
+  LLM_PROVIDER_LABEL,
+  STT_PROVIDER_LABEL,
+  TARGET_LANGUAGES,
+} from '../../lib/constants'
 import { FormField } from './shared/FormField'
 import { Toggle } from './shared/Toggle'
 
@@ -18,12 +23,22 @@ export function LlmPane() {
         </p>
       </div>
 
-      <FormField label={t('settings.speechRecognition')}>
+      <FormField label="Doubao App ID">
+        <input
+          type="text"
+          value={config.stt_app_id}
+          onChange={(e) => updateConfig({ stt_app_id: e.target.value })}
+          placeholder="Enter Doubao App ID..."
+          className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+        />
+      </FormField>
+
+      <FormField label="Doubao Access Token">
         <input
           type="password"
-          value={config.stt_api_key}
-          onChange={(e) => updateConfig({ stt_api_key: e.target.value })}
-          placeholder={t('settings.enterApiKey')}
+          value={config.stt_access_token}
+          onChange={(e) => updateConfig({ stt_access_token: e.target.value })}
+          placeholder="Enter Doubao Access Token..."
           className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
         />
       </FormField>

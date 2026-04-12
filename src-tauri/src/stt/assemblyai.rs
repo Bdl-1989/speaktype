@@ -39,7 +39,7 @@ impl SttProvider for AssemblyAiProvider {
         let url = Self::build_url(config);
         let request = http::Request::builder()
             .uri(&url)
-            .header("Authorization", &config.api_key)
+            .header("Authorization", &config.access_token)
             .header("Host", "streaming.assemblyai.com")
             .header("Connection", "Upgrade")
             .header("Upgrade", "websocket")

@@ -8,9 +8,9 @@ OpenTypeless 是一个基于 `Tauri`、`Rust`、`React` 和 `TypeScript` 的轻�
 
 现在它是一个 **BYOK（自备密钥）** 应用：
 
-- 语音识别固定使用 `Groq Whisper`
+- 语音识别固定使用 `豆包流式语音识别 2.0`
 - 文本润色固定使用 `Gemini 2.5 Flash`
-- 需要你自己提供 API Key
+- 需要你自己提供 `Doubao App ID`、`Doubao Access Token` 和 `Gemini` Key
 - 不再包含账号、订阅、云代理、场景包等能力
 
 ## 当前功能
@@ -30,7 +30,7 @@ OpenTypeless 是一个基于 `Tauri`、`Rust`、`React` 和 `TypeScript` 的轻�
 - 桌面壳：`Tauri v2`
 - 后端：`Rust`
 - 音频采集：Rust 音频处理链路
-- STT：`Groq Whisper`
+- STT：`豆包流式语音识别 2.0`
 - LLM 润色：通过 OpenAI 兼容接口调用 `Gemini 2.5 Flash`
 - 本地存储：`tauri-plugin-store` + `SQLite`
 
@@ -64,7 +64,8 @@ npm run tauri build
 
 首次启动时，应用会要求填写：
 
-- `Groq` 的语音识别 API Key
+- `豆包 App ID`
+- `豆包 Access Token`
 - `Gemini` 的文本润色 API Key
 
 当前保留的核心设置只有：
@@ -80,7 +81,7 @@ npm run tauri build
 
 1. 按下或按住热键
 2. 开始说话
-3. 音频交给 `Groq Whisper` 做转写
+3. 音频流式发送给 `豆包流式语音识别 2.0` 做转写
 4. 文本交给 `Gemini 2.5 Flash` 做清洗和润色
 5. 最终结果直接输入到当前活动应用
 6. 同时保存一条本地历史记录

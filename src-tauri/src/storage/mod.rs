@@ -8,7 +8,10 @@ use tauri_plugin_store::StoreExt;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
-    pub stt_api_key: String,
+    #[serde(default)]
+    pub stt_app_id: String,
+    #[serde(default, alias = "stt_api_key")]
+    pub stt_access_token: String,
     pub stt_language: String,
     pub llm_api_key: String,
     pub polish_enabled: bool,
@@ -29,7 +32,8 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            stt_api_key: String::new(),
+            stt_app_id: String::new(),
+            stt_access_token: String::new(),
             stt_language: "multi".to_string(),
             llm_api_key: String::new(),
             polish_enabled: true,

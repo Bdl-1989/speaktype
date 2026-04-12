@@ -7,15 +7,22 @@ export function KeySetupStep() {
 
   return (
     <div className="space-y-5">
-      <Field
-        label="Speech Recognition API Key"
-        hint={`Used for ${STT_PROVIDER_LABEL}`}
-      >
+      <Field label="Doubao App ID" hint={`Used for ${STT_PROVIDER_LABEL}`}>
+        <input
+          type="text"
+          value={config.stt_app_id}
+          onChange={(e) => updateConfig({ stt_app_id: e.target.value })}
+          placeholder="Enter Doubao App ID..."
+          className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+        />
+      </Field>
+
+      <Field label="Doubao Access Token">
         <input
           type="password"
-          value={config.stt_api_key}
-          onChange={(e) => updateConfig({ stt_api_key: e.target.value })}
-          placeholder="Enter STT API Key..."
+          value={config.stt_access_token}
+          onChange={(e) => updateConfig({ stt_access_token: e.target.value })}
+          placeholder="Enter Doubao Access Token..."
           className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
         />
       </Field>
@@ -34,10 +41,7 @@ export function KeySetupStep() {
         </select>
       </Field>
 
-      <Field
-        label="AI Rewrite API Key"
-        hint={`Used for ${LLM_PROVIDER_LABEL}`}
-      >
+      <Field label="AI Rewrite API Key" hint={`Used for ${LLM_PROVIDER_LABEL}`}>
         <input
           type="password"
           value={config.llm_api_key}
