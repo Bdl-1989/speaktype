@@ -9,7 +9,7 @@ This simplified build focuses on one job:
 It is now a **BYOK** app:
 
 - Speech recognition uses `Doubao Streaming ASR 2.0`
-- Text rewrite uses `Gemini 2.5 Flash`
+- Text rewrite uses `Doubao Ark`
 - You provide your own `Doubao App ID`, `Doubao Access Token`, and `Gemini` key
 - No account, no subscription, no cloud proxy, no scene packs
 
@@ -31,7 +31,7 @@ It is now a **BYOK** app:
 - Backend: `Rust`
 - Audio capture: Rust audio pipeline
 - STT: `Doubao Streaming ASR 2.0`
-- LLM rewrite: `Gemini 2.5 Flash` via OpenAI-compatible API
+- LLM rewrite: `Doubao Ark` via OpenAI-compatible API
 - Storage: `tauri-plugin-store` + `SQLite`
 
 ## Getting Started
@@ -66,7 +66,8 @@ On first launch, the app asks for:
 
 - `Doubao App ID` for speech recognition
 - `Doubao Access Token` for speech recognition
-- `Gemini` API key for text rewrite
+- `Ark API Key` for text rewrite
+- `Doubao Endpoint ID` for text rewrite
 
 After that, the main settings are:
 
@@ -82,7 +83,7 @@ After that, the main settings are:
 1. Press or hold the hotkey
 2. Speak naturally
 3. Audio is streamed to `Doubao Streaming ASR 2.0`
-4. Text is cleaned up by `Gemini 2.5 Flash`
+4. Text is cleaned up by `Doubao Ark`
 5. The result is typed into the active app
 6. A local history entry is saved
 

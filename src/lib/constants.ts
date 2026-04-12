@@ -4,7 +4,7 @@ export const APP_REPO_URL = 'https://github.com/tover0314-w/opentypeless'
 export const APP_LICENSE_URL = 'https://github.com/tover0314-w/opentypeless/blob/main/LICENSE'
 
 export const STT_PROVIDER_LABEL = 'Doubao Streaming ASR 2.0'
-export const LLM_PROVIDER_LABEL = 'Gemini 2.5 Flash'
+export const LLM_PROVIDER_LABEL = 'Doubao Ark'
 
 export const LANGUAGES = [
   { value: 'multi', label: 'Auto Detect' },

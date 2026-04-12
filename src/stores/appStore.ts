@@ -26,6 +26,7 @@ export interface AppConfig {
   stt_access_token: string
   stt_language: string
   llm_api_key: string
+  llm_endpoint_id: string
   polish_enabled: boolean
   translate_enabled: boolean
   target_lang: string
@@ -108,6 +109,7 @@ const defaultConfig: AppConfig = {
   stt_access_token: '',
   stt_language: 'multi',
   llm_api_key: '',
+  llm_endpoint_id: '',
   polish_enabled: true,
   translate_enabled: false,
   target_lang: 'en',

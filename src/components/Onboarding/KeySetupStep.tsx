@@ -41,12 +41,22 @@ export function KeySetupStep() {
         </select>
       </Field>
 
-      <Field label="AI Rewrite API Key" hint={`Used for ${LLM_PROVIDER_LABEL}`}>
+      <Field label="Ark API Key" hint={`Used for ${LLM_PROVIDER_LABEL}`}>
         <input
           type="password"
           value={config.llm_api_key}
           onChange={(e) => updateConfig({ llm_api_key: e.target.value })}
-          placeholder="Enter LLM API Key..."
+          placeholder="Enter Ark API Key..."
+          className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+        />
+      </Field>
+
+      <Field label="Doubao Endpoint ID">
+        <input
+          type="text"
+          value={config.llm_endpoint_id}
+          onChange={(e) => updateConfig({ llm_endpoint_id: e.target.value })}
+          placeholder="Enter endpoint ID like ep-xxxx..."
           className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
         />
       </Field>

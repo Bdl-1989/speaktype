@@ -32,6 +32,7 @@ export function Onboarding() {
     step === 2 ||
     (config.stt_app_id.trim().length > 0 &&
       config.stt_access_token.trim().length > 0 &&
+      config.llm_endpoint_id.trim().length > 0 &&
       config.llm_api_key.trim().length > 0)
 
   const handleNext = async () => {

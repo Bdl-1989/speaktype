@@ -553,15 +553,18 @@ impl PipelineHandle {
         // garbled output that differed from what History recorded.
 
         // Pre-build LLM provider and Enigo while STT is still processing
-        let pre_llm = if config.polish_enabled && !config.llm_api_key.is_empty() {
+        let pre_llm = if config.polish_enabled
+            && !config.llm_api_key.is_empty()
+            && !config.llm_endpoint_id.is_empty()
+        {
             let llm_config = LlmConfig {
                 api_key: config.llm_api_key.clone(),
-                model: "gemini-2.5-flash".to_string(),
-                base_url: "https://generativelanguage.googleapis.com/v1beta/openai".to_string(),
+                model: config.llm_endpoint_id.clone(),
+                base_url: "https://ark.cn-beijing.volces.com/api/v3".to_string(),
                 max_tokens: 4096,
                 temperature: 0.3,
             };
-            let provider = llm::create_provider("gemini", Some(self.shared_client.clone()));
+            let provider = llm::create_provider("doubao-ark", Some(self.shared_client.clone()));
             Some((llm_config, provider))
         } else {
             None
@@ -798,7 +801,7 @@ impl PipelineHandle {
 
         // Pre-warm LLM endpoint if polish is enabled
         if config.polish_enabled {
-            let llm_url = "https://generativelanguage.googleapis.com/v1beta/openai".to_string();
+            let llm_url = "https://ark.cn-beijing.volces.com/api/v3".to_string();
             tracing::debug!("Pre-warming LLM connection to {}", llm_url);
             let _ = self
                 .shared_client

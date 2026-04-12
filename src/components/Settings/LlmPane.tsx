@@ -57,12 +57,22 @@ export function LlmPane() {
         </select>
       </FormField>
 
-      <FormField label={t('settings.aiPolish')}>
+      <FormField label="Ark API Key">
         <input
           type="password"
           value={config.llm_api_key}
           onChange={(e) => updateConfig({ llm_api_key: e.target.value })}
-          placeholder={t('settings.enterApiKey')}
+          placeholder="Enter Ark API Key..."
+          className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+        />
+      </FormField>
+
+      <FormField label="Doubao Endpoint ID">
+        <input
+          type="text"
+          value={config.llm_endpoint_id}
+          onChange={(e) => updateConfig({ llm_endpoint_id: e.target.value })}
+          placeholder="Enter endpoint ID like ep-xxxx..."
           className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
         />
       </FormField>

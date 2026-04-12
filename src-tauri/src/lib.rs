@@ -159,16 +159,16 @@ async fn test_llm_connection(
     api_key: String,
     _provider: String,
     _base_url: String,
-    _model: String,
+    model: String,
 ) -> Result<bool, String> {
-    if api_key.is_empty() {
+    if api_key.is_empty() || model.is_empty() {
         return Ok(false);
     }
 
     let client = reqwest::Client::new();
-    let url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+    let url = "https://ark.cn-beijing.volces.com/api/v3/chat/completions";
     let body = serde_json::json!({
-        "model": "gemini-2.5-flash",
+        "model": model,
         "messages": [{"role": "user", "content": "hi"}],
         "max_tokens": 1
     });
@@ -260,16 +260,16 @@ async fn bench_llm_connection(
     api_key: String,
     _provider: String,
     _base_url: String,
-    _model: String,
+    model: String,
 ) -> Result<u32, String> {
-    if api_key.is_empty() {
-        return Err("API key is empty".to_string());
+    if api_key.is_empty() || model.is_empty() {
+        return Err("API key or endpoint ID is empty".to_string());
     }
 
     let client = reqwest::Client::new();
-    let url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+    let url = "https://ark.cn-beijing.volces.com/api/v3/chat/completions";
     let body = serde_json::json!({
-        "model": "gemini-2.5-flash",
+        "model": model,
         "messages": [{"role": "user", "content": "hi"}],
         "max_tokens": 1
     });
