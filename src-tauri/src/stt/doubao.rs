@@ -26,6 +26,15 @@ const NEG_SEQUENCE: u8 = 0x2;
 const JSON_SERIALIZATION: u8 = 0x1;
 const NO_SERIALIZATION: u8 = 0x0;
 const GZIP_COMPRESSION: u8 = 0x1;
+const FINAL_RESPONSE_SETTLE_MS: u64 = 2000;
+const FINAL_RESPONSE_GRACE_MS: u64 = 2000;
+const FINAL_RESPONSE_TIMEOUT_SECS: u64 = 20;
+
+enum ParsedResponse {
+    Partial(String),
+    Final(String),
+    Error(String),
+}
 
 pub struct DoubaoProvider {
     ws: Option<WsStream>,
@@ -149,7 +158,7 @@ impl DoubaoProvider {
         Ok(frame)
     }
 
-    fn parse_response(data: &[u8]) -> Result<Option<TranscriptEvent>> {
+    fn parse_response(data: &[u8]) -> Result<Option<ParsedResponse>> {
         if data.len() < 4 {
             return Ok(None);
         }
@@ -162,7 +171,7 @@ impl DoubaoProvider {
             return Ok(None);
         }
 
-        let _sequence = i32::from_be_bytes(data[offset..offset + 4].try_into()?);
+        let sequence = i32::from_be_bytes(data[offset..offset + 4].try_into()?);
         offset += 4;
         let payload_size = u32::from_be_bytes(data[offset..offset + 4].try_into()?) as usize;
         offset += 4;
@@ -180,7 +189,7 @@ impl DoubaoProvider {
 
         if message_type == SERVER_ERROR_RESPONSE {
             let message = String::from_utf8_lossy(&payload).to_string();
-            return Ok(Some(TranscriptEvent::Error { message }));
+            return Ok(Some(ParsedResponse::Error(message)));
         }
 
         if message_type != FULL_SERVER_RESPONSE {
@@ -194,11 +203,18 @@ impl DoubaoProvider {
             .unwrap_or_default()
             .trim()
             .to_string();
+        let is_final = sequence < 0
+            || value["is_final"].as_bool().unwrap_or(false)
+            || value["result"]["is_final"].as_bool().unwrap_or(false)
+            || value["result"]["final"].as_bool().unwrap_or(false)
+            || value["final"].as_bool().unwrap_or(false);
 
         if text.is_empty() {
             Ok(None)
+        } else if is_final {
+            Ok(Some(ParsedResponse::Final(text)))
         } else {
-            Ok(Some(TranscriptEvent::Partial { text }))
+            Ok(Some(ParsedResponse::Partial(text)))
         }
     }
 }
@@ -276,8 +292,24 @@ impl SttProvider for DoubaoProvider {
 
         match ws.next().await {
             Some(Ok(Message::Binary(data))) => {
-                let event = Self::parse_response(&data)?;
-                if let Some(TranscriptEvent::Partial { text }) = &event {
+                let event = match Self::parse_response(&data)? {
+                    Some(ParsedResponse::Partial(text)) => {
+                        self.final_text = Some(text.clone());
+                        Some(TranscriptEvent::Partial { text })
+                    }
+                    Some(ParsedResponse::Final(text)) => {
+                        self.final_text = Some(text.clone());
+                        Some(TranscriptEvent::Final {
+                            text,
+                            confidence: 1.0,
+                        })
+                    }
+                    Some(ParsedResponse::Error(message)) => {
+                        Some(TranscriptEvent::Error { message })
+                    }
+                    None => None,
+                };
+                if let Some(TranscriptEvent::Final { text, .. }) = &event {
                     self.final_text = Some(text.clone());
                 }
                 Ok(event)
@@ -300,25 +332,102 @@ impl SttProvider for DoubaoProvider {
             let final_frame = Self::build_audio_frame(&[], sequence, true)?;
             let _ = ws.send(Message::Binary(final_frame)).await;
 
-            let deadline = tokio::time::sleep(std::time::Duration::from_secs(8));
-            tokio::pin!(deadline);
+            let hard_deadline = tokio::time::Instant::now()
+                + std::time::Duration::from_secs(FINAL_RESPONSE_TIMEOUT_SECS);
+            let initial_grace_deadline = tokio::time::Instant::now()
+                + std::time::Duration::from_millis(FINAL_RESPONSE_GRACE_MS);
+            let mut settle_deadline = tokio::time::Instant::now()
+                + std::time::Duration::from_millis(FINAL_RESPONSE_SETTLE_MS);
+            let mut saw_post_final_update = false;
+            let mut post_final_update_count = 0usize;
+            let mut last_logged_text = self.final_text.clone().unwrap_or_default();
+
+            tracing::debug!(
+                "Doubao final frame sent, waiting for cloud STT completion (grace={}ms, settle={}ms, timeout={}s)",
+                FINAL_RESPONSE_GRACE_MS,
+                FINAL_RESPONSE_SETTLE_MS,
+                FINAL_RESPONSE_TIMEOUT_SECS
+            );
+
             loop {
+                let now = tokio::time::Instant::now();
+                if now >= hard_deadline {
+                    tracing::debug!("Doubao final wait hit hard timeout");
+                    break;
+                }
+                if saw_post_final_update && now >= settle_deadline {
+                    tracing::debug!("Doubao final wait settled after last transcript update");
+                    break;
+                }
+                if !saw_post_final_update && now >= initial_grace_deadline {
+                    tracing::debug!("Doubao final wait grace elapsed without post-final updates");
+                    break;
+                }
+
+                let sleep_until = if saw_post_final_update {
+                    settle_deadline.min(hard_deadline)
+                } else {
+                    initial_grace_deadline.min(hard_deadline)
+                };
+                let wait = tokio::time::sleep_until(sleep_until);
+                tokio::pin!(wait);
+
                 tokio::select! {
-                    _ = &mut deadline => break,
+                    _ = &mut wait => {
+                        if tokio::time::Instant::now() >= hard_deadline {
+                            tracing::warn!("Doubao final wait hit hard timeout");
+                        } else if saw_post_final_update {
+                            tracing::debug!("Doubao final wait settled by inactivity");
+                        } else {
+                            tracing::debug!("Doubao final wait ended without post-final updates");
+                        }
+                        break;
+                    }
                     message = ws.next() => {
                         match message {
                             Some(Ok(Message::Binary(data))) => {
                                 match Self::parse_response(&data)? {
-                                    Some(TranscriptEvent::Partial { text }) => {
+                                    Some(ParsedResponse::Partial(text)) => {
+                                        let is_changed = text != last_logged_text;
+                                        if is_changed {
+                                            post_final_update_count += 1;
+                                            tracing::debug!(
+                                                "Doubao post-final transcript update #{} (chars={}): {}",
+                                                post_final_update_count,
+                                                text.chars().count(),
+                                                text
+                                            );
+                                            last_logged_text = text.clone();
+                                            settle_deadline = tokio::time::Instant::now()
+                                                + std::time::Duration::from_millis(FINAL_RESPONSE_SETTLE_MS);
+                                        }
                                         self.final_text = Some(text);
+                                        saw_post_final_update = true;
                                     }
-                                    Some(TranscriptEvent::Error { message }) => {
+                                    Some(ParsedResponse::Final(text)) => {
+                                        if text != last_logged_text {
+                                            post_final_update_count += 1;
+                                            tracing::debug!(
+                                                "Doubao final transcript update #{} (chars={}): {}",
+                                                post_final_update_count,
+                                                text.chars().count(),
+                                                text
+                                            );
+                                        }
+                                        self.final_text = Some(text);
+                                        tracing::debug!("Doubao received explicit final response");
+                                        break;
+                                    }
+                                    Some(ParsedResponse::Error(message)) => {
                                         anyhow::bail!("Doubao streaming ASR error: {message}");
                                     }
                                     _ => {}
                                 }
                             }
-                            Some(Ok(Message::Close(_))) | None => break,
+                            Some(Ok(Message::Close(_))) | None => {
+                                tracing::debug!("Doubao WebSocket closed during final wait");
+                                break;
+                            }
                             Some(Err(e)) => {
                                 anyhow::bail!("Doubao streaming ASR WebSocket error: {e}");
                             }
@@ -331,6 +440,14 @@ impl SttProvider for DoubaoProvider {
             let _ = ws.close(None).await;
         }
         self.ws = None;
+        tracing::info!(
+            "Doubao final transcript selected (chars={}): {}",
+            self.final_text
+                .as_deref()
+                .map(|s| s.chars().count())
+                .unwrap_or(0),
+            self.final_text.as_deref().unwrap_or_default()
+        );
         Ok(self.final_text.take())
     }
 

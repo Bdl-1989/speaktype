@@ -21,6 +21,15 @@ use std::sync::{Arc, Mutex};
 /// Updated whenever config is saved.
 struct HotkeyModeCache(Arc<Mutex<String>>);
 
+/// Cached hotkey string for both global shortcuts and custom Windows key watchers.
+struct HotkeyCache(Arc<Mutex<String>>);
+
+/// Whether hotkey handling is temporarily paused while editing the hotkey.
+struct HotkeyPausedCache(Arc<Mutex<bool>>);
+
+/// Tracks whether a RightAlt hold-to-talk session is currently active.
+struct RightAltSessionCache(Arc<Mutex<bool>>);
+
 /// Cached close_to_tray setting to avoid blocking I/O in the window close handler.
 struct CloseToTrayCache(Arc<Mutex<bool>>);
 
@@ -131,10 +140,12 @@ async fn get_config(
 async fn update_config(
     state: tauri::State<'_, storage::ConfigManager>,
     cache: tauri::State<'_, HotkeyModeCache>,
+    hotkey_cache: tauri::State<'_, HotkeyCache>,
     close_tray_cache: tauri::State<'_, CloseToTrayCache>,
     config: storage::AppConfig,
 ) -> Result<(), String> {
     *cache.0.lock().unwrap_or_else(|e| e.into_inner()) = config.hotkey_mode.clone();
+    *hotkey_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = config.hotkey.clone();
     *close_tray_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = config.close_to_tray;
     state.save(&config).await.map_err(|e| e.to_string())
 }
@@ -363,19 +374,27 @@ async fn set_auto_start(
 async fn update_hotkey(
     app: tauri::AppHandle,
     config_state: tauri::State<'_, storage::ConfigManager>,
+    hotkey_cache: tauri::State<'_, HotkeyCache>,
+    paused_cache: tauri::State<'_, HotkeyPausedCache>,
     hotkey: String,
 ) -> Result<(), String> {
-    let new_shortcut =
-        parse_hotkey(&hotkey).ok_or_else(|| format!("Invalid hotkey: {}", hotkey))?;
+    let is_right_alt = is_right_alt_hotkey(&hotkey);
+    let new_shortcut = if is_right_alt {
+        None
+    } else {
+        Some(parse_hotkey(&hotkey).ok_or_else(|| format!("Invalid hotkey: {}", hotkey))?)
+    };
 
     // Unregister all existing shortcuts, then register the new one
     // (the global handler from with_handler is still active)
     app.global_shortcut()
         .unregister_all()
         .map_err(|e| e.to_string())?;
-    app.global_shortcut()
-        .register(new_shortcut)
-        .map_err(|e| e.to_string())?;
+    if let Some(shortcut) = new_shortcut {
+        app.global_shortcut()
+            .register(shortcut)
+            .map_err(|e| e.to_string())?;
+    }
 
     // Save updated hotkey to config
     let mut config = config_state.load().await.map_err(|e| e.to_string())?;
@@ -384,6 +403,8 @@ async fn update_hotkey(
         .save(&config)
         .await
         .map_err(|e| e.to_string())?;
+    *hotkey_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = config.hotkey.clone();
+    *paused_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
 
     Ok(())
 }
@@ -391,6 +412,9 @@ async fn update_hotkey(
 /// Temporarily unregister all global shortcuts so the webview can capture key events.
 #[tauri::command]
 fn pause_hotkey(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(paused_cache) = app.try_state::<HotkeyPausedCache>() {
+        *paused_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    }
     app.global_shortcut()
         .unregister_all()
         .map_err(|e| e.to_string())
@@ -401,8 +425,16 @@ fn pause_hotkey(app: tauri::AppHandle) -> Result<(), String> {
 async fn resume_hotkey(
     app: tauri::AppHandle,
     config_state: tauri::State<'_, storage::ConfigManager>,
+    hotkey_cache: tauri::State<'_, HotkeyCache>,
+    paused_cache: tauri::State<'_, HotkeyPausedCache>,
 ) -> Result<(), String> {
     let config = config_state.load().await.map_err(|e| e.to_string())?;
+    *hotkey_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = config.hotkey.clone();
+    *paused_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
+    if is_right_alt_hotkey(&config.hotkey) {
+        let _ = app.global_shortcut().unregister_all();
+        return Ok(());
+    }
     let shortcut = parse_hotkey(&config.hotkey).unwrap_or_else(default_shortcut);
     // Ensure clean state, then register
     let _ = app.global_shortcut().unregister_all();
@@ -428,59 +460,144 @@ fn default_shortcut() -> Shortcut {
     parse_hotkey(&default_hotkey).unwrap_or(fallback)
 }
 
+fn is_right_alt_hotkey(s: &str) -> bool {
+    matches!(
+        s.trim().to_lowercase().as_str(),
+        "rightalt" | "right alt" | "ralt"
+    )
+}
+
+fn trigger_hotkey_pressed(handle: tauri::AppHandle) {
+    let hotkey_mode = handle
+        .state::<HotkeyModeCache>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    tauri::async_runtime::spawn(async move {
+        let pipeline = handle.state::<pipeline::PipelineHandle>();
+        let state = pipeline.current_state();
+
+        if hotkey_mode == "toggle" {
+            if state == pipeline::PipelineState::Idle {
+                if let Err(e) = pipeline.start().await {
+                    tracing::error!("Failed to start recording: {}", e);
+                    let _ = handle.emit("pipeline:error", e.to_string());
+                }
+            } else if state == pipeline::PipelineState::Recording {
+                if let Err(e) = pipeline.stop().await {
+                    tracing::error!("Failed to stop recording: {}", e);
+                    let _ = handle.emit("pipeline:error", e.to_string());
+                }
+            } else {
+                tracing::debug!("Ignoring hotkey press while pipeline busy: {:?}", state);
+            }
+        } else if state == pipeline::PipelineState::Idle {
+            if let Some(session_cache) = handle.try_state::<RightAltSessionCache>() {
+                *session_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+            }
+            if let Err(e) = pipeline.start().await {
+                tracing::error!("Failed to stop recording: {}", e);
+                let _ = handle.emit("pipeline:error", e.to_string());
+                if let Some(session_cache) = handle.try_state::<RightAltSessionCache>() {
+                    *session_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
+                }
+            }
+        } else {
+            tracing::debug!(
+                "Ignoring hold hotkey press while pipeline busy: {:?}",
+                state
+            );
+        }
+    });
+}
+
+fn trigger_hotkey_released(handle: tauri::AppHandle) {
+    let hotkey_mode = handle
+        .state::<HotkeyModeCache>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    if hotkey_mode != "toggle" {
+        tauri::async_runtime::spawn(async move {
+            let session_active = handle
+                .try_state::<RightAltSessionCache>()
+                .map(|cache| *cache.0.lock().unwrap_or_else(|e| e.into_inner()))
+                .unwrap_or(false);
+            if !session_active {
+                return;
+            }
+            if let Some(session_cache) = handle.try_state::<RightAltSessionCache>() {
+                *session_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
+            }
+            let pipeline = handle.state::<pipeline::PipelineHandle>();
+            if pipeline.current_state() == pipeline::PipelineState::Recording {
+                if let Err(e) = pipeline.stop().await {
+                    tracing::error!("Failed to stop recording: {}", e);
+                    let _ = handle.emit("pipeline:error", e.to_string());
+                }
+            }
+        });
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn start_right_alt_watcher(app_handle: tauri::AppHandle) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_RMENU};
+
+    tauri::async_runtime::spawn(async move {
+        let mut was_down = false;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+
+            let paused = *app_handle
+                .state::<HotkeyPausedCache>()
+                .0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if paused {
+                was_down = false;
+                if let Some(session_cache) = app_handle.try_state::<RightAltSessionCache>() {
+                    *session_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
+                }
+                continue;
+            }
+
+            let hotkey = app_handle
+                .state::<HotkeyCache>()
+                .0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
+            if !is_right_alt_hotkey(&hotkey) {
+                was_down = false;
+                if let Some(session_cache) = app_handle.try_state::<RightAltSessionCache>() {
+                    *session_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
+                }
+                continue;
+            }
+
+            let is_down = unsafe { (GetAsyncKeyState(VK_RMENU as i32) as u16 & 0x8000) != 0 };
+            if is_down && !was_down {
+                trigger_hotkey_pressed(app_handle.clone());
+            } else if !is_down && was_down {
+                trigger_hotkey_released(app_handle.clone());
+            }
+            was_down = is_down;
+        }
+    });
+}
+
 fn build_shortcut_handler(
     app_handle: tauri::AppHandle,
 ) -> impl Fn(&tauri::AppHandle, &Shortcut, tauri_plugin_global_shortcut::ShortcutEvent)
        + Send
        + Sync
        + 'static {
-    move |_app, _shortcut, event| {
-        let handle = app_handle.clone();
-        match event.state {
-            ShortcutState::Pressed => {
-                let hotkey_mode = handle
-                    .state::<HotkeyModeCache>()
-                    .0
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .clone();
-                tauri::async_runtime::spawn(async move {
-                    let pipeline = handle.state::<pipeline::PipelineHandle>();
-
-                    if hotkey_mode == "toggle" {
-                        if pipeline.current_state() == pipeline::PipelineState::Idle {
-                            if let Err(e) = pipeline.start().await {
-                                tracing::error!("Failed to start recording: {}", e);
-                                let _ = handle.emit("pipeline:error", e.to_string());
-                            }
-                        } else if let Err(e) = pipeline.stop().await {
-                            tracing::error!("Failed to stop recording: {}", e);
-                            let _ = handle.emit("pipeline:error", e.to_string());
-                        }
-                    } else if let Err(e) = pipeline.start().await {
-                        tracing::error!("Failed to start recording: {}", e);
-                        let _ = handle.emit("pipeline:error", e.to_string());
-                    }
-                });
-            }
-            ShortcutState::Released => {
-                let hotkey_mode = handle
-                    .state::<HotkeyModeCache>()
-                    .0
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .clone();
-                if hotkey_mode != "toggle" {
-                    tauri::async_runtime::spawn(async move {
-                        let pipeline = handle.state::<pipeline::PipelineHandle>();
-                        if let Err(e) = pipeline.stop().await {
-                            tracing::error!("Failed to stop recording: {}", e);
-                            let _ = handle.emit("pipeline:error", e.to_string());
-                        }
-                    });
-                }
-            }
-        }
+    move |_app, _shortcut, event| match event.state {
+        ShortcutState::Pressed => trigger_hotkey_pressed(app_handle.clone()),
+        ShortcutState::Released => trigger_hotkey_released(app_handle.clone()),
     }
 }
 
@@ -684,6 +801,14 @@ mod tests {
             assert_eq!(s.unwrap().key, expected);
         }
     }
+
+    #[test]
+    fn test_is_right_alt_hotkey() {
+        assert!(is_right_alt_hotkey("RightAlt"));
+        assert!(is_right_alt_hotkey("right alt"));
+        assert!(is_right_alt_hotkey("ralt"));
+        assert!(!is_right_alt_hotkey("Alt"));
+    }
 }
 pub fn run() {
     tracing_subscriber::fmt()
@@ -754,6 +879,11 @@ pub fn run() {
             app.manage(HotkeyModeCache(Arc::new(Mutex::new(
                 initial_config.hotkey_mode.clone(),
             ))));
+            app.manage(HotkeyCache(Arc::new(Mutex::new(
+                initial_config.hotkey.clone(),
+            ))));
+            app.manage(HotkeyPausedCache(Arc::new(Mutex::new(false))));
+            app.manage(RightAltSessionCache(Arc::new(Mutex::new(false))));
             app.manage(CloseToTrayCache(Arc::new(Mutex::new(
                 initial_config.close_to_tray,
             ))));
@@ -777,12 +907,16 @@ pub fn run() {
                     .with_handler(handler)
                     .build(),
             )?;
-            if let Err(e) = app.global_shortcut().register(shortcut) {
-                tracing::warn!(
-                    "Failed to register shortcut '{}' (may be occupied): {e}",
-                    initial_config.hotkey
-                );
+            if !is_right_alt_hotkey(&initial_config.hotkey) {
+                if let Err(e) = app.global_shortcut().register(shortcut) {
+                    tracing::warn!(
+                        "Failed to register shortcut '{}' (may be occupied): {e}",
+                        initial_config.hotkey
+                    );
+                }
             }
+            #[cfg(target_os = "windows")]
+            start_right_alt_watcher(app_handle.clone());
 
             // System tray
             let tray_menu = build_tray_menu(&app_handle, false, true)

@@ -25,6 +25,38 @@ impl OpenAiProvider {
     pub fn with_client(client: Client) -> Self {
         Self { client }
     }
+
+    fn handle_sse_data_line(
+        data: &str,
+        full_text: &mut String,
+        reasoning_text: &mut String,
+        callback: &ChunkCallback,
+    ) -> bool {
+        if data == "[DONE]" {
+            return true;
+        }
+
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
+            let delta = &v["choices"][0]["delta"];
+
+            if let Some(content) = delta["content"].as_str() {
+                if !content.is_empty() {
+                    full_text.push_str(content);
+                    callback(content);
+                }
+            }
+
+            if let Some(rc) = delta["reasoning_content"].as_str() {
+                if !rc.is_empty() {
+                    reasoning_text.push_str(rc);
+                }
+            }
+        } else {
+            tracing::warn!("LLM SSE package is not valid JSON: {}", data);
+        }
+
+        false
+    }
 }
 
 #[async_trait]
@@ -93,6 +125,13 @@ impl LlmProvider for OpenAiProvider {
             .send()
             .await?;
 
+        tracing::info!(
+            "LLM request sent: provider={}, model={}, stream={}",
+            self.name(),
+            config.model,
+            on_chunk.is_some()
+        );
+
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
@@ -124,42 +163,51 @@ impl LlmProvider for OpenAiProvider {
                     buffer = buffer[line_end + 1..].to_string();
 
                     if let Some(data) = line.strip_prefix("data: ") {
-                        if data == "[DONE]" {
+                        if Self::handle_sse_data_line(
+                            data,
+                            &mut full_text,
+                            &mut reasoning_text,
+                            callback,
+                        ) {
                             break;
-                        }
-                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
-                            let delta = &v["choices"][0]["delta"];
-
-                            if let Some(content) = delta["content"].as_str() {
-                                if !content.is_empty() {
-                                    full_text.push_str(content);
-                                    callback(content);
-                                }
-                            }
-
-                            // Collect reasoning_content as fallback for thinking-mode models
-                            // where all output may land in this field instead of content
-                            if let Some(rc) = delta["reasoning_content"].as_str() {
-                                if !rc.is_empty() {
-                                    reasoning_text.push_str(rc);
-                                }
-                            }
                         }
                     }
                 }
             }
 
+            let tail = buffer.trim();
+            if let Some(data) = tail.strip_prefix("data: ") {
+                let _ =
+                    Self::handle_sse_data_line(data, &mut full_text, &mut reasoning_text, callback);
+            } else if !tail.is_empty() {
+                tracing::debug!("LLM trailing buffer: {}", tail);
+            }
+
             // If content was empty but reasoning_content had text, use it as output.
             // This handles GLM thinking-mode where the API puts all output in reasoning_content.
+            let reasoning_len = reasoning_text.len();
+            let reasoning_log = reasoning_text.clone();
             if full_text.is_empty() && !reasoning_text.is_empty() {
                 tracing::warn!(
                     "LLM content empty, using reasoning_content ({} chars) as output",
-                    reasoning_text.len()
+                    reasoning_len
                 );
                 callback(&reasoning_text);
                 full_text = reasoning_text;
             } else if full_text.is_empty() {
                 tracing::error!("LLM streaming returned no content and no reasoning_content");
+            }
+
+            tracing::info!(
+                "LLM streaming complete: content_chars={}, reasoning_chars={}",
+                full_text.len(),
+                reasoning_len
+            );
+            if !reasoning_log.is_empty() {
+                tracing::info!("LLM reasoning_content combined: {}", reasoning_log);
+            }
+            if !full_text.is_empty() {
+                tracing::info!("LLM content combined: {}", full_text);
             }
 
             Ok(PolishResponse {
@@ -168,6 +216,7 @@ impl LlmProvider for OpenAiProvider {
         } else {
             // Non-streaming mode
             let v: serde_json::Value = response.json().await?;
+            tracing::info!("LLM response package: {}", v);
             let text = v["choices"][0]["message"]["content"]
                 .as_str()
                 .unwrap_or("")

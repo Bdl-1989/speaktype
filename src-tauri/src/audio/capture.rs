@@ -152,6 +152,8 @@ fn run_capture(
     let target_channels = config.channels;
     let samples_per_chunk = (target_rate * config.chunk_duration_ms / 1000) as usize;
     let buffer: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(Vec::with_capacity(samples_per_chunk)));
+    let callback_buffer = buffer.clone();
+    let callback_sender = sender.clone();
 
     let stream = device.build_input_stream(
         &stream_config,
@@ -177,7 +179,7 @@ fn run_capture(
             };
 
             // Convert f32 to i16 PCM and buffer
-            let mut buf = buffer.lock().unwrap_or_else(|e| e.into_inner());
+            let mut buf = callback_buffer.lock().unwrap_or_else(|e| e.into_inner());
             for &sample in &resampled {
                 if buf.len() >= MAX_BUFFER_SAMPLES {
                     break;
@@ -190,7 +192,7 @@ fn run_capture(
             while buf.len() >= samples_per_chunk {
                 let chunk: Vec<i16> = buf.drain(..samples_per_chunk).collect();
                 let bytes: Vec<u8> = chunk.iter().flat_map(|s| s.to_le_bytes()).collect();
-                let _ = sender.try_send(bytes);
+                let _ = callback_sender.try_send(bytes);
             }
         },
         |err| {
@@ -214,6 +216,29 @@ fn run_capture(
 
     // Stream is dropped here, stopping capture
     drop(stream);
+
+    let trailing_chunk = {
+        let mut buf = buffer.lock().unwrap_or_else(|e| e.into_inner());
+        if buf.is_empty() {
+            None
+        } else {
+            let chunk: Vec<i16> = buf.drain(..).collect();
+            Some(
+                chunk
+                    .iter()
+                    .flat_map(|s| s.to_le_bytes())
+                    .collect::<Vec<u8>>(),
+            )
+        }
+    };
+    if let Some(bytes) = trailing_chunk {
+        tracing::debug!(
+            "Audio capture flushed trailing chunk ({} bytes)",
+            bytes.len()
+        );
+        let _ = sender.blocking_send(bytes);
+    }
+
     *state.lock().unwrap_or_else(|e| e.into_inner()) = CaptureState::Idle;
     tracing::info!("Audio capture stopped");
     Ok(())

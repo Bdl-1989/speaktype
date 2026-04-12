@@ -71,6 +71,16 @@ function HotkeyRecorder() {
       e.preventDefault()
       e.stopPropagation()
 
+      if (e.key === 'Alt' && e.location === 2) {
+        setModifierHint(null)
+        setPending('RightAlt')
+        if (autoConfirmTimer.current) clearTimeout(autoConfirmTimer.current)
+        autoConfirmTimer.current = setTimeout(() => {
+          confirmHotkey('RightAlt')
+        }, 800)
+        return
+      }
+
       // Build modifier prefix
       const parts: string[] = []
       if (e.ctrlKey) parts.push('Ctrl')

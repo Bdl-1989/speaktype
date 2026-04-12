@@ -601,6 +601,8 @@ impl PipelineHandle {
             .trim()
             .to_string();
 
+        tracing::info!("STT final raw_text: {}", raw_text);
+
         if raw_text.is_empty() {
             let _ = self
                 .app_handle
