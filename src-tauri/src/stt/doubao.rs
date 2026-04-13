@@ -43,6 +43,36 @@ pub struct DoubaoProvider {
 }
 
 impl DoubaoProvider {
+    fn merge_final_candidate(current: Option<&str>, candidate: &str) -> String {
+        let candidate = candidate.trim();
+        if candidate.is_empty() {
+            return current.unwrap_or_default().trim().to_string();
+        }
+
+        let current = current.unwrap_or_default().trim();
+        if current.is_empty() {
+            return candidate.to_string();
+        }
+
+        if candidate == current {
+            return candidate.to_string();
+        }
+
+        if candidate.starts_with(current) {
+            return candidate.to_string();
+        }
+
+        if current.starts_with(candidate) {
+            return current.to_string();
+        }
+
+        if candidate.chars().count() >= current.chars().count() {
+            candidate.to_string()
+        } else {
+            current.to_string()
+        }
+    }
+
     pub fn new() -> Self {
         Self {
             ws: None,
@@ -401,7 +431,18 @@ impl SttProvider for DoubaoProvider {
                                             settle_deadline = tokio::time::Instant::now()
                                                 + std::time::Duration::from_millis(FINAL_RESPONSE_SETTLE_MS);
                                         }
-                                        self.final_text = Some(text);
+                                        let merged = Self::merge_final_candidate(
+                                            self.final_text.as_deref(),
+                                            &text,
+                                        );
+                                        if merged != text {
+                                            tracing::debug!(
+                                                "Doubao ignored regressive post-final transcript update (chars={} -> {})",
+                                                text.chars().count(),
+                                                merged.chars().count()
+                                            );
+                                        }
+                                        self.final_text = Some(merged);
                                         saw_post_final_update = true;
                                     }
                                     Some(ParsedResponse::Final(text)) => {
@@ -414,7 +455,10 @@ impl SttProvider for DoubaoProvider {
                                                 text
                                             );
                                         }
-                                        self.final_text = Some(text);
+                                        self.final_text = Some(Self::merge_final_candidate(
+                                            self.final_text.as_deref(),
+                                            &text,
+                                        ));
                                         tracing::debug!("Doubao received explicit final response");
                                         break;
                                     }
@@ -453,5 +497,30 @@ impl SttProvider for DoubaoProvider {
 
     fn name(&self) -> &str {
         "Doubao Streaming ASR 2.0"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DoubaoProvider;
+
+    #[test]
+    fn keeps_longer_post_final_prefix_when_later_update_regresses() {
+        let current = "OK，周末的时间啊，这个借助于这个开源项目，错了一个语音输入助手，这个助手呢？除了呃音转文以外，嗯，还能还";
+        let candidate = "OK，周末的时间啊，这个借助于这个开源项目，错了一个语音输入助手，这个助手呢？";
+        assert_eq!(
+            DoubaoProvider::merge_final_candidate(Some(current), candidate),
+            current
+        );
+    }
+
+    #[test]
+    fn accepts_longer_extension() {
+        let current = "hello world";
+        let candidate = "hello world again";
+        assert_eq!(
+            DoubaoProvider::merge_final_candidate(Some(current), candidate),
+            candidate
+        );
     }
 }

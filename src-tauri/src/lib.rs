@@ -546,10 +546,15 @@ fn trigger_hotkey_released(handle: tauri::AppHandle) {
 fn start_right_alt_watcher(app_handle: tauri::AppHandle) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_RMENU};
 
+    const RIGHT_ALT_POLL_MS: u64 = 15;
+    const RIGHT_ALT_DEBOUNCE_POLLS: u8 = 4;
+
     tauri::async_runtime::spawn(async move {
-        let mut was_down = false;
+        let mut stable_down = false;
+        let mut last_observed_down = false;
+        let mut unchanged_polls: u8 = 0;
         loop {
-            tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(RIGHT_ALT_POLL_MS)).await;
 
             let paused = *app_handle
                 .state::<HotkeyPausedCache>()
@@ -557,7 +562,9 @@ fn start_right_alt_watcher(app_handle: tauri::AppHandle) {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
             if paused {
-                was_down = false;
+                stable_down = false;
+                last_observed_down = false;
+                unchanged_polls = 0;
                 if let Some(session_cache) = app_handle.try_state::<RightAltSessionCache>() {
                     *session_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
                 }
@@ -571,20 +578,34 @@ fn start_right_alt_watcher(app_handle: tauri::AppHandle) {
                 .unwrap_or_else(|e| e.into_inner())
                 .clone();
             if !is_right_alt_hotkey(&hotkey) {
-                was_down = false;
+                stable_down = false;
+                last_observed_down = false;
+                unchanged_polls = 0;
                 if let Some(session_cache) = app_handle.try_state::<RightAltSessionCache>() {
                     *session_cache.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
                 }
                 continue;
             }
 
-            let is_down = unsafe { (GetAsyncKeyState(VK_RMENU as i32) as u16 & 0x8000) != 0 };
-            if is_down && !was_down {
+            let observed_down = unsafe { (GetAsyncKeyState(VK_RMENU as i32) as u16 & 0x8000) != 0 };
+
+            if observed_down == last_observed_down {
+                unchanged_polls = unchanged_polls.saturating_add(1);
+            } else {
+                last_observed_down = observed_down;
+                unchanged_polls = 1;
+            }
+
+            if unchanged_polls < RIGHT_ALT_DEBOUNCE_POLLS || observed_down == stable_down {
+                continue;
+            }
+
+            stable_down = observed_down;
+            if stable_down {
                 trigger_hotkey_pressed(app_handle.clone());
-            } else if !is_down && was_down {
+            } else {
                 trigger_hotkey_released(app_handle.clone());
             }
-            was_down = is_down;
         }
     });
 }
