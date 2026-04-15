@@ -521,6 +521,24 @@ fn trigger_hotkey_released(handle: tauri::AppHandle) {
         .clone();
     if hotkey_mode != "toggle" {
         tauri::async_runtime::spawn(async move {
+            #[cfg(target_os = "windows")]
+            {
+                let hotkey = handle
+                    .state::<HotkeyCache>()
+                    .0
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                if hotkey_still_pressed(&hotkey) {
+                    tracing::debug!(
+                        "Ignoring hotkey release event because key is still physically pressed: {}",
+                        hotkey
+                    );
+                    return;
+                }
+            }
+
             let session_active = handle
                 .try_state::<RightAltSessionCache>()
                 .map(|cache| *cache.0.lock().unwrap_or_else(|e| e.into_inner()))
@@ -540,6 +558,116 @@ fn trigger_hotkey_released(handle: tauri::AppHandle) {
             }
         });
     }
+}
+
+#[cfg(target_os = "windows")]
+fn hotkey_still_pressed(hotkey: &str) -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1,
+        VK_F10, VK_F11, VK_F12, VK_F2, VK_F3, VK_F4, VK_F5, VK_F6, VK_F7, VK_F8, VK_F9, VK_HOME,
+        VK_INSERT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB,
+        VK_UP, VK_LEFT, VK_RIGHT, VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6,
+        VK_OEM_7, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS,
+    };
+
+    fn key_down(vk: i32) -> bool {
+        unsafe { (GetAsyncKeyState(vk) as u16 & 0x8000) != 0 }
+    }
+
+    fn token_down(token: &str) -> Option<bool> {
+        let normalized = token.trim().to_lowercase();
+        let vk = match normalized.as_str() {
+            "alt" => return Some(key_down(VK_MENU as i32)),
+            "ctrl" | "control" => return Some(key_down(VK_CONTROL as i32)),
+            "shift" => return Some(key_down(VK_SHIFT as i32)),
+            "meta" | "super" | "win" | "cmd" => return Some(
+                key_down(VK_LWIN as i32) || key_down(VK_RWIN as i32)
+            ),
+            "space" => VK_SPACE,
+            "tab" => VK_TAB,
+            "enter" | "return" => 0x0D,
+            "backspace" => VK_BACK,
+            "escape" | "esc" => VK_ESCAPE,
+            "delete" => VK_DELETE,
+            "insert" => VK_INSERT,
+            "home" => VK_HOME,
+            "end" => VK_END,
+            "pageup" => VK_PRIOR,
+            "pagedown" => VK_NEXT,
+            "arrowup" | "up" => VK_UP,
+            "arrowdown" | "down" => VK_DOWN,
+            "arrowleft" | "left" => VK_LEFT,
+            "arrowright" | "right" => VK_RIGHT,
+            "f1" => VK_F1,
+            "f2" => VK_F2,
+            "f3" => VK_F3,
+            "f4" => VK_F4,
+            "f5" => VK_F5,
+            "f6" => VK_F6,
+            "f7" => VK_F7,
+            "f8" => VK_F8,
+            "f9" => VK_F9,
+            "f10" => VK_F10,
+            "f11" => VK_F11,
+            "f12" => VK_F12,
+            "a" => 0x41,
+            "b" => 0x42,
+            "c" => 0x43,
+            "d" => 0x44,
+            "e" => 0x45,
+            "f" => 0x46,
+            "g" => 0x47,
+            "h" => 0x48,
+            "i" => 0x49,
+            "j" => 0x4A,
+            "k" => 0x4B,
+            "l" => 0x4C,
+            "m" => 0x4D,
+            "n" => 0x4E,
+            "o" => 0x4F,
+            "p" => 0x50,
+            "q" => 0x51,
+            "r" => 0x52,
+            "s" => 0x53,
+            "t" => 0x54,
+            "u" => 0x55,
+            "v" => 0x56,
+            "w" => 0x57,
+            "x" => 0x58,
+            "y" => 0x59,
+            "z" => 0x5A,
+            "0" => 0x30,
+            "1" => 0x31,
+            "2" => 0x32,
+            "3" => 0x33,
+            "4" => 0x34,
+            "5" => 0x35,
+            "6" => 0x36,
+            "7" => 0x37,
+            "8" => 0x38,
+            "9" => 0x39,
+            "/" | "slash" => VK_OEM_2,
+            "\\" | "backslash" => VK_OEM_5,
+            "." | "period" => VK_OEM_PERIOD,
+            "," | "comma" => VK_OEM_COMMA,
+            ";" | "semicolon" => VK_OEM_1,
+            "'" | "quote" => VK_OEM_7,
+            "`" | "backquote" => VK_OEM_3,
+            "-" | "minus" => VK_OEM_MINUS,
+            "=" | "equal" => VK_OEM_PLUS,
+            "[" | "bracketleft" => VK_OEM_4,
+            "]" | "bracketright" => VK_OEM_6,
+            _ => return None,
+        };
+        Some(key_down(vk as i32))
+    }
+
+    let parts: Vec<&str> = hotkey.split('+').map(|p| p.trim()).collect();
+    if parts.is_empty() {
+        return false;
+    }
+
+    parts.into_iter().all(|part| token_down(part).unwrap_or(false))
 }
 
 #[cfg(target_os = "windows")]

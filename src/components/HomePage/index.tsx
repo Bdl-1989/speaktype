@@ -20,12 +20,12 @@ export function HomePage() {
 
   return (
     <div className="p-6 space-y-6">
-      <div className="rounded-[18px] p-5 jelly-card">
+      <div className="rounded-[10px] p-5 jelly-card">
         <div className="flex items-center gap-3 mb-2">
           <div
-            className="w-9 h-9 rounded-[10px] flex items-center justify-center"
+            className="w-9 h-9 rounded-[8px] flex items-center justify-center"
             style={{
-              background: 'linear-gradient(145deg, rgba(42,187,167,0.15), rgba(42,187,167,0.08))',
+              background: 'linear-gradient(145deg, rgba(201,168,76,0.15), rgba(201,168,76,0.06))',
             }}
           >
             <Mic size={18} className="text-text-secondary" />
@@ -43,7 +43,7 @@ export function HomePage() {
         <StatCard label={t('settings.dictionary')} value={dictionary.length} />
       </div>
 
-      <div className="rounded-[18px] p-5 jelly-card">
+      <div className="rounded-[10px] p-5 jelly-card">
         <h3 className="text-[13px] font-medium mb-3">{t('home.currentConfig')}</h3>
         <div className="space-y-2 text-[13px]">
           <Row label={t('home.sttProvider')} value={STT_PROVIDER_LABEL} />
@@ -60,7 +60,7 @@ export function HomePage() {
       </div>
 
       {latest && (
-        <div className="rounded-[18px] p-5 jelly-card">
+        <div className="rounded-[10px] p-5 jelly-card">
           <div className="flex items-center gap-2 mb-3">
             <Sparkles size={16} className="text-text-secondary" />
             <h3 className="text-[13px] font-medium">{t('history.title')}</h3>
@@ -95,7 +95,7 @@ export function HomePage() {
 
 function StatCard({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-[18px] p-4 jelly-card">
+    <div className="rounded-[10px] p-4 jelly-card">
       <p className="text-[11px] text-text-tertiary uppercase tracking-wider mb-1">{label}</p>
       <p className="text-[22px] font-semibold">{value}</p>
     </div>
@@ -126,7 +126,7 @@ function QuickAction({
       whileHover={{ scale: 1.04 }}
       whileTap={{ scaleX: 1.06, scaleY: 0.94 }}
       transition={spring.jellyGentle}
-      className="flex items-center gap-2.5 rounded-[14px] p-4 cursor-pointer text-left jelly-btn"
+      className="flex items-center gap-2.5 rounded-[8px] p-4 cursor-pointer text-left jelly-btn"
     >
       <Icon size={16} className="text-text-secondary" />
       <span className="text-[13px] font-medium">{label}</span>

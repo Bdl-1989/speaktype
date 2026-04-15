@@ -12,19 +12,19 @@ function getSizeForState(
   hasError: boolean,
   contextMenuOpen: boolean,
 ): CapsuleSize {
-  if (contextMenuOpen) return { width: 220, height: 220 }
-  if (hasError) return { width: 200, height: 36 }
-  if (expanded) return { width: 220, height: 90 }
+  if (contextMenuOpen) return { width: 280, height: 220 }
+  if (hasError) return { width: 280, height: 36 }
+  if (expanded) return { width: 280, height: 90 }
   switch (state) {
     case 'idle':
       return { width: 36, height: 36 }
     case 'recording':
-      return { width: 200, height: 36 }
+      return { width: 280, height: 36 }
     case 'transcribing':
     case 'polishing':
-      return { width: 220, height: 36 }
+      return { width: 320, height: 36 }
     case 'outputting':
-      return { width: 120, height: 36 }
+      return { width: 160, height: 36 }
     default:
       return { width: 36, height: 36 }
   }
@@ -104,17 +104,26 @@ export function useCapsuleResize() {
         }
 
         // Subsequent resizes: left edge + vertical center stay fixed.
-        // Since content is always padded 12px each side, the capsule at x=12
-        // is identical to a centered capsule — so the mic icon never moves.
+        // If the new width would exceed screen bounds, shift left to fit.
         const prev = prevWindowSize.current
         if (prev) {
           const pos = await win.outerPosition().catch(() => null)
           if (pos) {
             const monitor = await currentMonitor()
             const scale = monitor?.scaleFactor ?? 1
+            const screenWidth = monitor ? monitor.size.width / scale : Infinity
             const oldLeftX = pos.x / scale
             const oldCenterY = pos.y / scale + prev.height / 2
-            const newX = Math.round(oldLeftX)
+
+            // Calculate new X position
+            let newX = Math.round(oldLeftX)
+
+            // Check if window would exceed right edge of screen
+            if (newX + windowWidth > screenWidth) {
+              // Shift left to fit, with 20px margin
+              newX = Math.max(0, Math.round(screenWidth - windowWidth - 20))
+            }
+
             const newY = Math.round(oldCenterY - windowHeight / 2)
             await win.setPosition(new LogicalPosition(newX, newY)).catch(() => {})
             await win.setSize(new LogicalSize(windowWidth, windowHeight)).catch(() => {})
