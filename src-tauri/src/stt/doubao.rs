@@ -26,9 +26,7 @@ const NEG_SEQUENCE: u8 = 0x2;
 const JSON_SERIALIZATION: u8 = 0x1;
 const NO_SERIALIZATION: u8 = 0x0;
 const GZIP_COMPRESSION: u8 = 0x1;
-const FINAL_RESPONSE_SETTLE_MS: u64 = 3500;
-const FINAL_RESPONSE_GRACE_MS: u64 = 3000;
-const FINAL_RESPONSE_TIMEOUT_SECS: u64 = 30;
+const FINAL_RESPONSE_TIMEOUT_SECS: u64 = 60;
 
 enum ParsedResponse {
     Partial(String),
@@ -364,53 +362,21 @@ impl SttProvider for DoubaoProvider {
 
             let hard_deadline = tokio::time::Instant::now()
                 + std::time::Duration::from_secs(FINAL_RESPONSE_TIMEOUT_SECS);
-            let initial_grace_deadline = tokio::time::Instant::now()
-                + std::time::Duration::from_millis(FINAL_RESPONSE_GRACE_MS);
-            let mut settle_deadline = tokio::time::Instant::now()
-                + std::time::Duration::from_millis(FINAL_RESPONSE_SETTLE_MS);
-            let mut saw_post_final_update = false;
-            let mut post_final_update_count = 0usize;
             let mut last_logged_text = self.final_text.clone().unwrap_or_default();
+            let mut update_count = 0usize;
 
             tracing::debug!(
-                "Doubao final frame sent, waiting for cloud STT completion (grace={}ms, settle={}ms, timeout={}s)",
-                FINAL_RESPONSE_GRACE_MS,
-                FINAL_RESPONSE_SETTLE_MS,
+                "Doubao final frame sent, draining WebSocket until explicit Final or close (timeout={}s)",
                 FINAL_RESPONSE_TIMEOUT_SECS
             );
 
             loop {
-                let now = tokio::time::Instant::now();
-                if now >= hard_deadline {
-                    tracing::debug!("Doubao final wait hit hard timeout");
-                    break;
-                }
-                if saw_post_final_update && now >= settle_deadline {
-                    tracing::debug!("Doubao final wait settled after last transcript update");
-                    break;
-                }
-                if !saw_post_final_update && now >= initial_grace_deadline {
-                    tracing::debug!("Doubao final wait grace elapsed without post-final updates");
-                    break;
-                }
-
-                let sleep_until = if saw_post_final_update {
-                    settle_deadline.min(hard_deadline)
-                } else {
-                    initial_grace_deadline.min(hard_deadline)
-                };
-                let wait = tokio::time::sleep_until(sleep_until);
-                tokio::pin!(wait);
+                let timeout = tokio::time::sleep_until(hard_deadline);
+                tokio::pin!(timeout);
 
                 tokio::select! {
-                    _ = &mut wait => {
-                        if tokio::time::Instant::now() >= hard_deadline {
-                            tracing::warn!("Doubao final wait hit hard timeout");
-                        } else if saw_post_final_update {
-                            tracing::debug!("Doubao final wait settled by inactivity");
-                        } else {
-                            tracing::debug!("Doubao final wait ended without post-final updates");
-                        }
+                    _ = &mut timeout => {
+                        tracing::warn!("Doubao final wait hit hard timeout ({}s)", FINAL_RESPONSE_TIMEOUT_SECS);
                         break;
                     }
                     message = ws.next() => {
@@ -418,39 +384,28 @@ impl SttProvider for DoubaoProvider {
                             Some(Ok(Message::Binary(data))) => {
                                 match Self::parse_response(&data)? {
                                     Some(ParsedResponse::Partial(text)) => {
-                                        let is_changed = text != last_logged_text;
-                                        if is_changed {
-                                            post_final_update_count += 1;
+                                        if text != last_logged_text {
+                                            update_count += 1;
                                             tracing::debug!(
-                                                "Doubao post-final transcript update #{} (chars={}): {}",
-                                                post_final_update_count,
+                                                "Doubao post-final partial #{} (chars={}): {}",
+                                                update_count,
                                                 text.chars().count(),
                                                 text
                                             );
                                             last_logged_text = text.clone();
-                                            settle_deadline = tokio::time::Instant::now()
-                                                + std::time::Duration::from_millis(FINAL_RESPONSE_SETTLE_MS);
                                         }
                                         let merged = Self::merge_final_candidate(
                                             self.final_text.as_deref(),
                                             &text,
                                         );
-                                        if merged != text {
-                                            tracing::debug!(
-                                                "Doubao ignored regressive post-final transcript update (chars={} -> {})",
-                                                text.chars().count(),
-                                                merged.chars().count()
-                                            );
-                                        }
                                         self.final_text = Some(merged);
-                                        saw_post_final_update = true;
                                     }
                                     Some(ParsedResponse::Final(text)) => {
                                         if text != last_logged_text {
-                                            post_final_update_count += 1;
+                                            update_count += 1;
                                             tracing::debug!(
-                                                "Doubao final transcript update #{} (chars={}): {}",
-                                                post_final_update_count,
+                                                "Doubao explicit Final #{} (chars={}): {}",
+                                                update_count,
                                                 text.chars().count(),
                                                 text
                                             );
@@ -459,7 +414,7 @@ impl SttProvider for DoubaoProvider {
                                             self.final_text.as_deref(),
                                             &text,
                                         ));
-                                        tracing::debug!("Doubao received explicit final response");
+                                        tracing::debug!("Doubao final wait complete (explicit Final)");
                                         break;
                                     }
                                     Some(ParsedResponse::Error(message)) => {
@@ -469,7 +424,7 @@ impl SttProvider for DoubaoProvider {
                                 }
                             }
                             Some(Ok(Message::Close(_))) | None => {
-                                tracing::debug!("Doubao WebSocket closed during final wait");
+                                tracing::debug!("Doubao WebSocket closed, final wait complete");
                                 break;
                             }
                             Some(Err(e)) => {
