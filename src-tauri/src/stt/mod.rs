@@ -1,7 +1,4 @@
-pub mod assemblyai;
-pub mod deepgram;
 pub mod doubao;
-pub mod whisper_compat;
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -49,10 +46,7 @@ pub trait SttProvider: Send + Sync {
     fn name(&self) -> &str;
 }
 
-pub fn create_provider(
-    _provider_name: &str,
-    client: Option<reqwest::Client>,
-) -> Box<dyn SttProvider> {
+pub fn create_provider(client: Option<reqwest::Client>) -> Box<dyn SttProvider> {
     match client {
         Some(c) => Box::new(DoubaoProvider::with_client(c)),
         None => Box::new(DoubaoProvider::new()),

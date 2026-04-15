@@ -13,34 +13,8 @@ export const spring = {
 }
 
 // Shared animation presets
-export const fadeIn: Variants = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1 },
-  exit: { opacity: 0 },
-}
-
-export const scaleIn: Variants = {
-  initial: { opacity: 0, scale: 0.95 },
-  animate: { opacity: 1, scale: 1 },
-  exit: { opacity: 0, scale: 0.95 },
-}
-
-export const slideUp: Variants = {
-  initial: { opacity: 0, y: 8 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -8 },
-}
-
 export const slideRight: Variants = {
   initial: { opacity: 0, x: 12 },
   animate: { opacity: 1, x: 0 },
   exit: { opacity: 0, x: -12 },
-}
-
-// Jelly variants — gentle, not jarring
-export const jellyShake: Variants = {
-  animate: {
-    x: [-2, 2, -1, 1, 0],
-    transition: { duration: 0.4, ease: 'easeInOut' },
-  },
 }

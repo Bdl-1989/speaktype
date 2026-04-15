@@ -43,7 +43,6 @@ http = "1"
 rusqlite = { version = "0.31", features = ["bundled"] }
 chrono = "0.4"
 url = "2"
-base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }
 flate2 = "1"
 

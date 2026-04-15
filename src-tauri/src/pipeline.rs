@@ -324,7 +324,7 @@ impl PipelineHandle {
             sample_rate: 16000,
         };
 
-        let mut provider = stt::create_provider("doubao-speech", Some(self.shared_client.clone()));
+        let mut provider = stt::create_provider(Some(self.shared_client.clone()));
         if let Err(e) = provider.connect(&stt_config).await {
             tracing::error!("STT connect failed: {}", e);
             let _ = self
