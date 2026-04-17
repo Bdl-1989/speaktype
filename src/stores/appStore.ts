@@ -34,6 +34,9 @@ export interface AppConfig {
   hotkey_mode: HotkeyMode
   selected_text_enabled: boolean
   theme: Theme
+  auto_start: boolean
+  close_to_tray: boolean
+  start_minimized: boolean
   max_recording_seconds: number
   ui_language: string
   capsule_auto_hide: boolean
@@ -117,6 +120,9 @@ const defaultConfig: AppConfig = {
   hotkey_mode: 'hold',
   selected_text_enabled: false,
   theme: 'system',
+  auto_start: false,
+  close_to_tray: true,
+  start_minimized: false,
   max_recording_seconds: 30,
   ui_language: 'en',
   capsule_auto_hide: false,

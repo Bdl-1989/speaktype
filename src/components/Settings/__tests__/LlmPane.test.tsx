@@ -1,10 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { LlmPane } from '../LlmPane'
-import * as tauri from '../../../lib/tauri'
-
-// Mock Tauri
-vi.mock('../../../lib/tauri')
 
 // Mock i18n
 vi.mock('react-i18next', () => ({
@@ -27,40 +23,35 @@ vi.mock('react-i18next', () => ({
         'settings.selectedTextContext': 'Selected Text Context',
         'settings.selectedTextContextDesc': 'Include selected text as context',
         'settings.targetLanguage': 'Target Language',
-        'settings.cloudLlmPro': 'Cloud LLM (Pro)',
-        'settings.llmSignInHint': 'Sign in to use cloud LLM',
-        'settings.llmUpgradeHint': 'Upgrade to Pro to use cloud LLM',
-        'settings.llmProActive': 'Cloud LLM active',
+        'settings.sttLanguage': 'Speech Language',
       }
       return translations[key] || key
     },
   }),
 }))
 
-// Mock stores - must be done before importing the component
 const mockAppStore = {
   config: {
-    llm_provider: 'openai' as string,
+    stt_app_id: '',
+    stt_access_token: '',
+    stt_language: 'multi',
     llm_api_key: '',
-    llm_base_url: 'https://api.openai.com/v1',
-    llm_model: 'gpt-4o-mini',
+    llm_endpoint_id: '',
     polish_enabled: true,
     translate_enabled: false,
     selected_text_enabled: false,
     target_lang: 'en',
+    hotkey: 'Ctrl+/',
+    hotkey_mode: 'hold' as const,
+    theme: 'system' as const,
+    auto_start: false,
+    close_to_tray: true,
+    start_minimized: false,
+    max_recording_seconds: 30,
+    ui_language: 'en',
+    capsule_auto_hide: false,
   },
   updateConfig: vi.fn(),
-  llmTestStatus: 'idle' as 'idle' | 'testing' | 'success' | 'error',
-  setLlmTestStatus: vi.fn(),
-  llmLatencyMs: null as number | null,
-  setLlmLatencyMs: vi.fn(),
-  llmModels: [] as string[],
-  setLlmModels: vi.fn(),
-}
-
-const mockAuthStore = {
-  user: null as any,
-  plan: null as any,
 }
 
 vi.mock('../../../stores/appStore', () => ({
@@ -72,33 +63,28 @@ vi.mock('../../../stores/appStore', () => ({
   },
 }))
 
-vi.mock('../../../stores/authStore', () => ({
-  useAuthStore: (selector: any) => {
-    if (typeof selector === 'function') {
-      return selector(mockAuthStore)
-    }
-    return mockAuthStore
-  },
-}))
-
 describe('LlmPane', () => {
   beforeEach(() => {
-    // Reset mock store state
     mockAppStore.config = {
-      llm_provider: 'openai',
+      stt_app_id: '',
+      stt_access_token: '',
+      stt_language: 'multi',
       llm_api_key: '',
-      llm_base_url: 'https://api.openai.com/v1',
-      llm_model: 'gpt-4o-mini',
+      llm_endpoint_id: '',
       polish_enabled: true,
       translate_enabled: false,
       selected_text_enabled: false,
       target_lang: 'en',
+      hotkey: 'Ctrl+/',
+      hotkey_mode: 'hold',
+      theme: 'system',
+      auto_start: false,
+      close_to_tray: true,
+      start_minimized: false,
+      max_recording_seconds: 30,
+      ui_language: 'en',
+      capsule_auto_hide: false,
     }
-    mockAppStore.llmTestStatus = 'idle'
-    mockAppStore.llmLatencyMs = null
-    mockAppStore.llmModels = []
-    mockAuthStore.user = null
-    mockAuthStore.plan = null
   })
 
   afterEach(() => {
@@ -106,187 +92,62 @@ describe('LlmPane', () => {
     vi.clearAllMocks()
   })
 
-  describe('Provider selection', () => {
-    it('renders provider dropdown with current value', () => {
-      render(<LlmPane />)
-      const selects = screen.getAllByRole('combobox')
-      const providerSelect = selects[0] // First select is provider
-      expect(providerSelect).toHaveValue('openai')
-    })
-
-    it('updates config and resets state when provider changes', () => {
-      render(<LlmPane />)
-      const selects = screen.getAllByRole('combobox')
-      const providerSelect = selects[0]
-
-      fireEvent.change(providerSelect, { target: { value: 'anthropic' } })
-
-      expect(mockAppStore.updateConfig).toHaveBeenCalled()
-      expect(mockAppStore.setLlmTestStatus).toHaveBeenCalledWith('idle')
-      expect(mockAppStore.setLlmLatencyMs).toHaveBeenCalledWith(null)
-      expect(mockAppStore.setLlmModels).toHaveBeenCalledWith([])
-    })
+  it('renders the simplified provider notice', () => {
+    render(<LlmPane />)
+    expect(screen.getByText('Stored locally')).toBeInTheDocument()
+    expect(screen.getByText('Doubao Streaming ASR 2.0 + Doubao Ark')).toBeInTheDocument()
   })
 
-  describe('Cloud provider UI', () => {
-    it('shows cloud info when provider is cloud and user not signed in', () => {
-      mockAppStore.config.llm_provider = 'cloud'
-      render(<LlmPane />)
-      expect(screen.getByText('Sign in to use cloud LLM')).toBeInTheDocument()
+  it('updates STT and LLM credentials', () => {
+    render(<LlmPane />)
+
+    fireEvent.change(screen.getByPlaceholderText('Enter Doubao App ID...'), {
+      target: { value: 'app-123' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Enter Doubao Access Token...'), {
+      target: { value: 'token-123' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Enter Ark API Key...'), {
+      target: { value: 'ark-123' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Enter endpoint ID like ep-xxxx...'), {
+      target: { value: 'ep-123' },
     })
 
-    it('shows upgrade hint when user is signed in but not pro', () => {
-      mockAppStore.config.llm_provider = 'cloud'
-      mockAuthStore.user = { id: '1', email: 'test@example.com' }
-      mockAuthStore.plan = 'free'
-
-      render(<LlmPane />)
-      expect(screen.getByText('Upgrade to Pro to use cloud LLM')).toBeInTheDocument()
-    })
-
-    it('shows active status when user is pro', () => {
-      mockAppStore.config.llm_provider = 'cloud'
-      mockAuthStore.user = { id: '1', email: 'test@example.com' }
-      mockAuthStore.plan = 'pro'
-
-      render(<LlmPane />)
-      expect(screen.getByText('Cloud LLM active')).toBeInTheDocument()
-    })
+    expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ stt_app_id: 'app-123' })
+    expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ stt_access_token: 'token-123' })
+    expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ llm_api_key: 'ark-123' })
+    expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ llm_endpoint_id: 'ep-123' })
   })
 
-  describe('API Key input', () => {
-    it('renders API key input with current value', () => {
-      mockAppStore.config.llm_api_key = 'sk-test123'
-      render(<LlmPane />)
-      const input = screen.getByPlaceholderText('Enter API Key') as HTMLInputElement
-      expect(input.value).toBe('sk-test123')
-      expect(input.type).toBe('password')
-    })
-
-    it('updates config and resets test state when API key changes', () => {
-      render(<LlmPane />)
-      const input = screen.getByPlaceholderText('Enter API Key')
-
-      fireEvent.change(input, { target: { value: 'sk-new-key' } })
-
-      expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ llm_api_key: 'sk-new-key' })
-      expect(mockAppStore.setLlmTestStatus).toHaveBeenCalledWith('idle')
-      expect(mockAppStore.setLlmLatencyMs).toHaveBeenCalledWith(null)
-    })
+  it('updates speech language', () => {
+    render(<LlmPane />)
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ja' } })
+    expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ stt_language: 'ja' })
   })
 
-  describe('Test button and latency display', () => {
-    it('test button is disabled when API key is empty', () => {
-      render(<LlmPane />)
-      const button = screen.getByRole('button', { name: /test/i })
-      expect(button).toBeDisabled()
-    })
+  it('updates feature toggles', () => {
+    render(<LlmPane />)
+    const switches = screen.getAllByRole('switch')
 
-    it('test button is enabled when API key is present', () => {
-      mockAppStore.config.llm_api_key = 'sk-test123'
-      render(<LlmPane />)
-      const button = screen.getByRole('button', { name: /test/i })
-      expect(button).not.toBeDisabled()
-    })
+    fireEvent.click(switches[0])
+    fireEvent.click(switches[1])
+    fireEvent.click(switches[2])
 
-    it('shows loading state during test', () => {
-      mockAppStore.config.llm_api_key = 'sk-test123'
-      mockAppStore.llmTestStatus = 'testing'
-      render(<LlmPane />)
-      const button = screen.getByRole('button', { name: /test/i })
-      expect(button).toBeDisabled()
-    })
-
-    it('calls benchLlmConnection on test button click', async () => {
-      const mockBenchLlm = vi.mocked(tauri.benchLlmConnection)
-      mockBenchLlm.mockResolvedValue(187)
-
-      mockAppStore.config.llm_api_key = 'sk-test123'
-      render(<LlmPane />)
-      const button = screen.getByRole('button', { name: /test/i })
-
-      fireEvent.click(button)
-
-      await waitFor(() => {
-        expect(mockAppStore.setLlmTestStatus).toHaveBeenCalledWith('testing')
-        expect(mockAppStore.setLlmLatencyMs).toHaveBeenCalledWith(null)
-      })
-
-      await waitFor(() => {
-        expect(mockBenchLlm).toHaveBeenCalledWith(
-          'sk-test123',
-          'openai',
-          'https://api.openai.com/v1',
-          'gpt-4o-mini',
-        )
-      })
-    })
-
-    it('displays latency in milliseconds when test succeeds', () => {
-      mockAppStore.config.llm_api_key = 'sk-test123'
-      mockAppStore.llmTestStatus = 'success'
-      mockAppStore.llmLatencyMs = 187
-
-      render(<LlmPane />)
-      expect(screen.getByText('187ms')).toBeInTheDocument()
-    })
-
-    it('displays generic success message when latency is null', () => {
-      mockAppStore.config.llm_api_key = 'sk-test123'
-      mockAppStore.llmTestStatus = 'success'
-      mockAppStore.llmLatencyMs = null
-
-      render(<LlmPane />)
-      expect(screen.getByText('Connection successful')).toBeInTheDocument()
-    })
-
-    it('shows error state UI', () => {
-      mockAppStore.config.llm_api_key = 'sk-test123'
-      mockAppStore.llmTestStatus = 'error'
-
-      render(<LlmPane />)
-      expect(screen.getByText('Connection failed')).toBeInTheDocument()
-    })
+    expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ polish_enabled: false })
+    expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ translate_enabled: true })
+    expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ selected_text_enabled: true })
   })
 
-  describe('Model input', () => {
-    it('updates config and resets latency when model changes', () => {
-      render(<LlmPane />)
-      const input = screen.getByPlaceholderText('e.g. gpt-4o-mini')
-
-      fireEvent.change(input, { target: { value: 'gpt-4o' } })
-
-      expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ llm_model: 'gpt-4o' })
-      expect(mockAppStore.setLlmLatencyMs).toHaveBeenCalledWith(null)
-    })
-
-    it('displays available models count', () => {
-      mockAppStore.llmModels = ['gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo']
-
-      render(<LlmPane />)
-      expect(screen.getByText('3 models available')).toBeInTheDocument()
-    })
+  it('shows target language selector when translation is enabled', () => {
+    mockAppStore.config.translate_enabled = true
+    render(<LlmPane />)
+    expect(screen.getByText('Target Language')).toBeInTheDocument()
   })
 
-  describe('Base URL input', () => {
-    it('updates config when base URL changes', () => {
-      render(<LlmPane />)
-      const input = screen.getByPlaceholderText('https://open.bigmodel.cn/api/paas/v4')
-
-      fireEvent.change(input, { target: { value: 'https://custom.api.com/v1' } })
-
-      expect(mockAppStore.updateConfig).toHaveBeenCalledWith({
-        llm_base_url: 'https://custom.api.com/v1',
-      })
-    })
-  })
-
-  describe('Feature toggles', () => {
-    it('shows target language selector when translation is enabled', () => {
-      mockAppStore.config.translate_enabled = true
-
-      render(<LlmPane />)
-      expect(screen.getByText('Target Language')).toBeInTheDocument()
-    })
+  it('shows selected text hint when enabled', () => {
+    mockAppStore.config.selected_text_enabled = true
+    render(<LlmPane />)
+    expect(screen.getByText('Include selected text as context')).toBeInTheDocument()
   })
 })

@@ -6,9 +6,11 @@ import { getHistory } from '../lib/tauri'
 
 export function useTauriEvents() {
   const {
+    resetRecording,
     setAudioVolume,
     setPartialTranscript,
     setFinalTranscript,
+    setPolishedText,
     appendPolishedChunk,
     setPipelineState,
     setTargetApp,
@@ -39,9 +41,15 @@ export function useTauriEvents() {
     addListener<string>('stt:final', setFinalTranscript)
     addListener<string>('llm:chunk', appendPolishedChunk)
     addListener<PipelineState>('pipeline:state', (state) => {
+      if (state === 'recording') {
+        resetRecording()
+      }
       setPipelineState(state)
       if (state === 'recording') {
         setPipelineError(null)
+      }
+      if (state === 'polishing') {
+        setPolishedText('')
       }
       if (state === 'idle') {
         getHistory(200, 0)
@@ -72,9 +80,11 @@ export function useTauriEvents() {
       unlisteners.forEach((unlisten) => unlisten())
     }
   }, [
+    resetRecording,
     setAudioVolume,
     setPartialTranscript,
     setFinalTranscript,
+    setPolishedText,
     appendPolishedChunk,
     setPipelineState,
     setTargetApp,

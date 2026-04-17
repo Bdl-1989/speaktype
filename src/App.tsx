@@ -86,13 +86,13 @@ function MainApp() {
 
   if (!loaded)
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center h-screen bg-bg-primary">
         <span className="text-text-tertiary text-[13px]">Loading...</span>
       </div>
     )
   if (loadError)
     return (
-      <div className="flex flex-col items-center justify-center h-screen gap-3">
+      <div className="flex flex-col items-center justify-center h-screen gap-3 bg-bg-primary">
         <span className="text-error text-[13px]">Failed to load application data.</span>
         <button
           onClick={() => window.location.reload()}

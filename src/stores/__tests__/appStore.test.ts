@@ -28,8 +28,9 @@ describe('appStore', () => {
       const { config } = getState()
       expect(config.theme).toBe('system')
       expect(config.hotkey).toBe('Ctrl+/')
-      expect(config.output_mode).toBe('keyboard')
       expect(config.polish_enabled).toBe(true)
+      expect(config.close_to_tray).toBe(true)
+      expect(config.auto_start).toBe(false)
     })
 
     it('setConfig replaces entire config', () => {
@@ -79,7 +80,7 @@ describe('appStore', () => {
     })
 
     it('setDictionary replaces dictionary', () => {
-      const entries: DictionaryEntry[] = [{ id: 1, word: 'API', pronunciation: null }]
+      const entries: DictionaryEntry[] = [{ id: 1, word: 'API' }]
       getState().setDictionary(entries)
       expect(getState().dictionary).toHaveLength(1)
       expect(getState().dictionary[0].word).toBe('API')

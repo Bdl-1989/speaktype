@@ -6,7 +6,8 @@ import { SettingsSidebar, type PaneId } from './SettingsSidebar'
 import { GeneralPane } from './GeneralPane'
 import { LlmPane } from './LlmPane'
 import { DictionaryPane } from './DictionaryPane'
-import { DirtyBar, useDirtyConfig } from './shared/DirtyBar'
+import { DirtyBar } from './shared/DirtyBar'
+import { useDirtyConfig } from './shared/useDirtyConfig'
 
 const paneTitleKeys: Record<PaneId, string> = {
   general: 'settings.general',

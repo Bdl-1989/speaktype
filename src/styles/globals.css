@@ -66,12 +66,18 @@ body,
   font-family: var(--font-sans);
   font-weight: 450;
   letter-spacing: -0.01em;
-  background: transparent;
+  background: var(--color-bg-primary);
   color: var(--color-text-primary);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow: hidden;
   user-select: none;
+}
+
+html.capsule-window,
+body.capsule-window,
+body.capsule-window #root {
+  background: transparent;
 }
 
 /* Drag region */

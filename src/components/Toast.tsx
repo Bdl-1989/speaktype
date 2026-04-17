@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { CheckCircle2, XCircle, Info } from 'lucide-react'
 import { spring } from '../lib/animations'
+import { clearToastHandler, registerToastHandler } from './toaster'
 
 type ToastType = 'success' | 'error' | 'info'
 
@@ -10,15 +11,6 @@ interface ToastMessage {
   text: string
   type: ToastType
 }
-
-let addToast: (text: string, type?: ToastType) => void = () => {}
-
-export function toast(text: string, type: ToastType = 'info') {
-  addToast(text, type)
-}
-
-toast.success = (text: string) => toast(text, 'success')
-toast.error = (text: string) => toast(text, 'error')
 
 const icons: Record<ToastType, typeof Info> = {
   success: CheckCircle2,
@@ -40,13 +32,13 @@ export function ToastContainer() {
   }, [])
 
   useEffect(() => {
-    addToast = (text: string, type: ToastType = 'info') => {
+    registerToastHandler((text: string, type: ToastType = 'info') => {
       const id = Date.now()
       setToasts((prev) => [...prev, { id, text, type }])
       setTimeout(() => remove(id), 3000)
-    }
+    })
     return () => {
-      addToast = () => {}
+      clearToastHandler()
     }
   }, [remove])
 

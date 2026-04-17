@@ -204,10 +204,13 @@ impl LlmProvider for OpenAiProvider {
                 reasoning_len
             );
             if !reasoning_log.is_empty() {
-                tracing::info!("LLM reasoning_content combined: {}", reasoning_log);
+                tracing::debug!(
+                    "LLM reasoning_content captured (chars={})",
+                    reasoning_log.chars().count()
+                );
             }
             if !full_text.is_empty() {
-                tracing::info!("LLM content combined: {}", full_text);
+                tracing::debug!("LLM content captured (chars={})", full_text.chars().count());
             }
 
             Ok(PolishResponse {
@@ -216,17 +219,13 @@ impl LlmProvider for OpenAiProvider {
         } else {
             // Non-streaming mode
             let v: serde_json::Value = response.json().await?;
-            tracing::info!("LLM response package: {}", v);
             let text = v["choices"][0]["message"]["content"]
                 .as_str()
                 .unwrap_or("")
                 .to_string();
 
             if text.is_empty() {
-                tracing::warn!(
-                    "LLM non-streaming returned empty content, full response: {}",
-                    v
-                );
+                tracing::warn!("LLM non-streaming returned empty content");
             }
 
             Ok(PolishResponse {

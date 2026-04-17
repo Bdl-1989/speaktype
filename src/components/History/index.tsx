@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Search, Copy, Trash2 } from 'lucide-react'
 import { useAppStore } from '../../stores/appStore'
 import { clearHistory } from '../../lib/tauri'
-import { toast } from '../Toast'
+import { toast } from '../toaster'
 
 export function History() {
   const history = useAppStore((s) => s.history)
