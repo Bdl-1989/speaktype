@@ -60,6 +60,30 @@ impl TextOutput for KeyboardOutput {
         .await?
     }
 
+    async fn replace_text(&self, text: &str) -> Result<()> {
+        let text = text.to_string();
+        tokio::task::spawn_blocking(move || {
+            let mut enigo = Enigo::new(&Settings::default())
+                .map_err(|e| anyhow::anyhow!("Failed to create Enigo: {:?}", e))?;
+
+            enigo
+                .key(Key::Control, Direction::Press)
+                .map_err(|e| anyhow::anyhow!("Key error: {:?}", e))?;
+            enigo
+                .key(Key::Unicode('a'), Direction::Click)
+                .map_err(|e| anyhow::anyhow!("Key error: {:?}", e))?;
+            enigo
+                .key(Key::Control, Direction::Release)
+                .map_err(|e| anyhow::anyhow!("Key error: {:?}", e))?;
+
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            Ok::<(), anyhow::Error>(())
+        })
+        .await??;
+
+        self.type_text(text.as_str()).await
+    }
+
     fn mode(&self) -> OutputMode {
         OutputMode::Keyboard
     }

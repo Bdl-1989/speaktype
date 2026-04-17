@@ -41,6 +41,11 @@ pub trait SttProvider: Send + Sync {
     async fn connect(&mut self, config: &SttConfig) -> Result<()>;
     async fn send_audio(&mut self, chunk: &[u8]) -> Result<()>;
     async fn recv_transcript(&mut self) -> Result<Option<TranscriptEvent>>;
+    /// Send final frame to signal end of audio stream (for streaming providers).
+    /// Default implementation is no-op for providers that don't need this.
+    async fn send_final_frame(&mut self) -> Result<()> {
+        Ok(())
+    }
     /// Disconnect and optionally return a final transcript (for file-based providers).
     async fn disconnect(&mut self) -> Result<Option<String>>;
     fn name(&self) -> &str;

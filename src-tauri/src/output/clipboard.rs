@@ -73,6 +73,10 @@ impl TextOutput for ClipboardOutput {
         .await?
     }
 
+    async fn replace_text(&self, text: &str) -> Result<()> {
+        self.type_text(text).await
+    }
+
     fn mode(&self) -> OutputMode {
         OutputMode::Clipboard
     }

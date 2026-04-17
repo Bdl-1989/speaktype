@@ -26,7 +26,7 @@ const NEG_SEQUENCE: u8 = 0x2;
 const JSON_SERIALIZATION: u8 = 0x1;
 const NO_SERIALIZATION: u8 = 0x0;
 const GZIP_COMPRESSION: u8 = 0x1;
-const FINAL_RESPONSE_TIMEOUT_SECS: u64 = 60;
+const FINAL_RESPONSE_TIMEOUT_SECS: u64 = 3;
 
 enum ParsedResponse {
     Partial(String),
@@ -38,6 +38,7 @@ pub struct DoubaoProvider {
     ws: Option<WsStream>,
     next_sequence: i32,
     final_text: Option<String>,
+    final_sent: bool,
 }
 
 impl DoubaoProvider {
@@ -76,6 +77,7 @@ impl DoubaoProvider {
             ws: None,
             next_sequence: 2,
             final_text: None,
+            final_sent: false,
         }
     }
 
@@ -286,6 +288,7 @@ impl SttProvider for DoubaoProvider {
         self.ws = Some(ws);
         self.next_sequence = 2;
         self.final_text = None;
+        self.final_sent = false;
         tracing::info!(
             "Doubao streaming ASR connected (resource_id={})",
             DOUBAO_RESOURCE_ID
@@ -353,12 +356,32 @@ impl SttProvider for DoubaoProvider {
         }
     }
 
-    async fn disconnect(&mut self) -> Result<Option<String>> {
+    async fn send_final_frame(&mut self) -> Result<()> {
+        if self.final_sent {
+            return Ok(());
+        }
+
         if let Some(ws) = &mut self.ws {
             let sequence = self.next_sequence;
             self.next_sequence += 1;
             let final_frame = Self::build_audio_frame(&[], sequence, true)?;
-            let _ = ws.send(Message::Binary(final_frame)).await;
+            ws.send(Message::Binary(final_frame)).await?;
+            self.final_sent = true;
+            tracing::debug!("Doubao final frame sent");
+        }
+
+        Ok(())
+    }
+
+    async fn disconnect(&mut self) -> Result<Option<String>> {
+        if let Some(ws) = &mut self.ws {
+            if !self.final_sent {
+                let sequence = self.next_sequence;
+                self.next_sequence += 1;
+                let final_frame = Self::build_audio_frame(&[], sequence, true)?;
+                let _ = ws.send(Message::Binary(final_frame)).await;
+                self.final_sent = true;
+            }
 
             let hard_deadline = tokio::time::Instant::now()
                 + std::time::Duration::from_secs(FINAL_RESPONSE_TIMEOUT_SECS);

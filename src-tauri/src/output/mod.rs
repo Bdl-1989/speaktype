@@ -13,6 +13,7 @@ pub enum OutputMode {
 #[async_trait]
 pub trait TextOutput: Send + Sync {
     async fn type_text(&self, text: &str) -> Result<()>;
+    async fn replace_text(&self, text: &str) -> Result<()>;
     fn mode(&self) -> OutputMode;
 }
 

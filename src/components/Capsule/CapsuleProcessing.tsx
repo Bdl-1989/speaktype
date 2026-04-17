@@ -5,9 +5,10 @@ import { useAppStore } from '../../stores/appStore'
 
 export function CapsuleProcessing() {
   const partialTranscript = useAppStore((s) => s.partialTranscript)
+  const finalTranscript = useAppStore((s) => s.finalTranscript)
   const reduced = useReducedMotion()
 
-  const displayText = partialTranscript || 'Transcribing...'
+  const displayText = finalTranscript || partialTranscript || 'Transcribing...'
 
   const handleCancel = async (e: React.MouseEvent) => {
     e.stopPropagation()
