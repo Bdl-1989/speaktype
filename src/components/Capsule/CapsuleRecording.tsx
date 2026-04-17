@@ -5,6 +5,7 @@ import { Waveform } from './Waveform'
 import { DurationTimer } from './DurationTimer'
 import { useAppStore } from '../../stores/appStore'
 import { SubtitleOverlay } from './SubtitleOverlay'
+import { ScrollingText } from './ScrollingText'
 
 export function CapsuleRecording() {
   const partialTranscript = useAppStore((s) => s.partialTranscript)
@@ -36,9 +37,7 @@ export function CapsuleRecording() {
           transition={{ repeat: Infinity, duration: 1.5, ease: 'easeInOut' }}
         />
         {displayText ? (
-          <p className="text-[11px] text-white leading-snug truncate flex-1 min-w-0">
-            {displayText}
-          </p>
+          <ScrollingText text={displayText} className="text-[11px] text-white leading-snug" />
         ) : (
           <>
             <Waveform />

@@ -2,6 +2,7 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { abortRecording } from '../../lib/tauri'
 import { useAppStore } from '../../stores/appStore'
+import { ScrollingText } from './ScrollingText'
 
 export function CapsulePolishing() {
   const partialTranscript = useAppStore((s) => s.partialTranscript)
@@ -37,7 +38,11 @@ export function CapsulePolishing() {
           />
         ))}
       </div>
-      <p className="text-[11px] text-white leading-snug truncate flex-1 min-w-0">{displayText}</p>
+      {displayText ? (
+        <ScrollingText text={displayText} className="text-[11px] text-white leading-snug" />
+      ) : (
+        <p className="text-[11px] text-white leading-snug truncate flex-1 min-w-0">Thinking...</p>
+      )}
       <button
         onClick={handleCancel}
         aria-label="Cancel polishing"
