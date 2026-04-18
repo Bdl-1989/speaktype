@@ -42,6 +42,8 @@ const CLIPBOARD_COPY_SETTLE_MS: u64 = 100;
 const VOLUME_POLL_INTERVAL_MS: u64 = 50;
 /// Timeout for STT finalization after recording stops.
 const STT_FINALIZE_TIMEOUT_SECS: u64 = 120;
+/// Minimum non-whitespace characters required to run LLM polishing.
+const MIN_POLISH_CHAR_COUNT: usize = 35;
 
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -586,47 +588,59 @@ impl PipelineHandle {
 
         let final_text;
         let llm_elapsed;
+        let polish_char_count = raw_text.chars().filter(|c| !c.is_whitespace()).count();
+        let should_polish = polish_char_count >= MIN_POLISH_CHAR_COUNT;
 
-        if let Some(llm_config) = &llm_config {
-            self.set_state(PipelineState::Polishing);
-            let llm_start = std::time::Instant::now();
-            let provider = llm::create_provider("doubao-ark", Some(self.shared_client.clone()));
-            let app_handle = self.app_handle.clone();
-            let on_chunk: llm::ChunkCallback = Box::new(move |chunk: &str| {
-                let _ = app_handle.emit("llm:chunk", chunk);
-            });
-            let req = PolishRequest {
-                raw_text: raw_text.clone(),
-                app_type: app_ctx.app_type,
-                dictionary: dictionary_words.clone(),
-                translate_enabled: config.translate_enabled,
-                target_lang: config.target_lang.clone(),
-                selected_text,
-            };
+        if should_polish {
+            if let Some(llm_config) = &llm_config {
+                self.set_state(PipelineState::Polishing);
+                let llm_start = std::time::Instant::now();
+                let provider = llm::create_provider("doubao-ark", Some(self.shared_client.clone()));
+                let app_handle = self.app_handle.clone();
+                let on_chunk: llm::ChunkCallback = Box::new(move |chunk: &str| {
+                    let _ = app_handle.emit("llm:chunk", chunk);
+                });
+                let req = PolishRequest {
+                    raw_text: raw_text.clone(),
+                    app_type: app_ctx.app_type,
+                    dictionary: dictionary_words.clone(),
+                    translate_enabled: config.translate_enabled,
+                    target_lang: config.target_lang.clone(),
+                    selected_text,
+                };
 
-            match provider.polish(llm_config, &req, Some(&on_chunk)).await {
-                Ok(response) => {
-                    if self.abort_flag.load(Ordering::SeqCst) {
-                        tracing::info!("Pipeline aborted after LLM polish, skipping output");
-                        return Ok(());
+                match provider.polish(llm_config, &req, Some(&on_chunk)).await {
+                    Ok(response) => {
+                        if self.abort_flag.load(Ordering::SeqCst) {
+                            tracing::info!("Pipeline aborted after LLM polish, skipping output");
+                            return Ok(());
+                        }
+                        final_text = response.polished_text;
+                        llm_elapsed = llm_start.elapsed();
                     }
-                    final_text = response.polished_text;
-                    llm_elapsed = llm_start.elapsed();
-                }
-                Err(e) => {
-                    if self.abort_flag.load(Ordering::SeqCst) {
-                        tracing::info!("Pipeline aborted after LLM error, skipping output");
-                        return Ok(());
+                    Err(e) => {
+                        if self.abort_flag.load(Ordering::SeqCst) {
+                            tracing::info!("Pipeline aborted after LLM error, skipping output");
+                            return Ok(());
+                        }
+                        tracing::error!("LLM polish failed: {}, outputting raw text", e);
+                        let _ = self
+                            .app_handle
+                            .emit("pipeline:error", format!("LLM polishing failed: {e}"));
+                        final_text = raw_text.clone();
+                        llm_elapsed = llm_start.elapsed();
                     }
-                    tracing::error!("LLM polish failed: {}, outputting raw text", e);
-                    let _ = self
-                        .app_handle
-                        .emit("pipeline:error", format!("LLM polishing failed: {e}"));
-                    final_text = raw_text.clone();
-                    llm_elapsed = llm_start.elapsed();
                 }
+            } else {
+                final_text = raw_text.clone();
+                llm_elapsed = std::time::Duration::ZERO;
             }
         } else {
+            tracing::info!(
+                "Skipping LLM polish: non-whitespace char count {} < {}",
+                polish_char_count,
+                MIN_POLISH_CHAR_COUNT
+            );
             final_text = raw_text.clone();
             llm_elapsed = std::time::Duration::ZERO;
         }
