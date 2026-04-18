@@ -249,16 +249,7 @@ impl PipelineHandle {
         {
             return Ok(());
         }
-        let _ = self
-            .app_handle
-            .emit("pipeline:state", PipelineState::Recording);
-        // Update tray for recording state
-        if let Some(tray_handle) = self.app_handle.try_state::<crate::TrayHandle>() {
-            if let Ok(t) = tray_handle.tray.lock() {
-                let _ = t.set_tooltip(Some("OpenTypeless - Recording..."));
-            }
-        }
-        crate::refresh_tray(&self.app_handle);
+        self.set_state(PipelineState::Recording);
 
         // Clear accumulated text and create fresh Notify instance
         self.accumulated_text
@@ -476,15 +467,7 @@ impl PipelineHandle {
         {
             return Ok(());
         }
-        let _ = self
-            .app_handle
-            .emit("pipeline:state", PipelineState::Transcribing);
-        if let Some(tray_handle) = self.app_handle.try_state::<crate::TrayHandle>() {
-            if let Ok(t) = tray_handle.tray.lock() {
-                let _ = t.set_tooltip(Some("OpenTypeless - Transcribing..."));
-            }
-        }
-        crate::refresh_tray(&self.app_handle);
+        self.set_state(PipelineState::Transcribing);
 
         let stop_start = std::time::Instant::now();
 

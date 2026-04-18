@@ -25,6 +25,7 @@ export function Capsule() {
   const setContextMenuOpen = useAppStore((s) => s.setContextMenuOpen)
   const contextMenuReady = useAppStore((s) => s.contextMenuReady)
   const setContextMenuReady = useAppStore((s) => s.setContextMenuReady)
+  const capsuleExpanded = useAppStore((s) => s.capsuleExpanded)
   const { startRecording, stopRecording, isRecording, isProcessing } = useRecording()
 
   const dragStart = useRef<{ x: number; y: number } | null>(null)
@@ -34,6 +35,24 @@ export function Capsule() {
 
   const hasError = pipelineError !== null
   const capsuleState = getCapsuleState(pipelineState, hasError)
+
+  const getCapsuleWidth = () => {
+    if (hasError) return 280
+    if (capsuleExpanded) return 280
+    switch (pipelineState) {
+      case 'idle':
+        return 36
+      case 'recording':
+        return 280
+      case 'transcribing':
+      case 'polishing':
+        return 320
+      case 'outputting':
+        return 160
+      default:
+        return 36
+    }
+  }
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     if (e.button !== 0) return
@@ -104,6 +123,7 @@ export function Capsule() {
               ? 'jelly-capsule text-[#c9a84c]'
               : 'jelly-capsule-active text-[#c9a84c]'
         }`}
+        style={{ width: getCapsuleWidth() }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
