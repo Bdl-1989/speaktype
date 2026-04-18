@@ -23,9 +23,9 @@ export function CapsuleComplete() {
         animate={{ scale: 1, opacity: 1 }}
         transition={spring.smooth}
       >
-        <Check size={14} className="text-[#c9a84c] drop-shadow-sm" />
+        <Check size={14} className="text-[#a68a3d] drop-shadow-sm" />
       </motion.div>
-      <span className="text-[11px] text-[#c9a84c] font-medium drop-shadow-md">Done</span>
+      <span className="text-[11px] text-neutral-200 font-medium drop-shadow-sm">Done</span>
     </motion.div>
   )
 }

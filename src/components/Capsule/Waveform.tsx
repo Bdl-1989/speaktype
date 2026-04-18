@@ -48,7 +48,7 @@ export function Waveform() {
           ref={(el) => {
             barsRef.current[i] = el
           }}
-          className="w-[2px] rounded-full bg-[#c9a84c] shadow-[0_0_4px_rgba(201,168,76,0.6)]"
+          className="w-[2px] rounded-full bg-[#a68a3d] shadow-[0_0_4px_rgba(166,138,61,0.5)]"
           style={{
             height: `${MIN_HEIGHT}px`,
             opacity: 0.5,

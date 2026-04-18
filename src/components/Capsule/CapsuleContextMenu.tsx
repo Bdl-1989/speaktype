@@ -63,12 +63,12 @@ export function CapsuleContextMenu({ onClose }: Props) {
     <>
       <div className="fixed inset-0 z-40" onClick={onClose} />
       <div
-        className="relative z-50 min-w-[140px] py-1 rounded-[14px] jelly-card border border-accent/40 bg-[#0a0a0a]/90 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.8),0_0_15px_rgba(201,168,76,0.15)]"
+        className="relative z-50 min-w-[140px] py-1 rounded-[14px] jelly-card border border-[#a68a3d]/20 bg-[#0a0a0a]/95 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.8),0_0_15px_rgba(166,138,61,0.05)]"
         role="menu"
       >
         {items.map((item, i) => {
           if ('type' in item && item.type === 'separator') {
-            return <div key={i} className="my-1 border-t border-accent/20" />
+            return <div key={i} className="my-1 border-t border-[#a68a3d]/20" />
           }
           const {
             icon: Icon,
@@ -80,7 +80,7 @@ export function CapsuleContextMenu({ onClose }: Props) {
               key={label}
               onClick={onClick}
               role="menuitem"
-              className="flex items-center gap-2.5 w-full px-3 py-1.5 text-[13px] text-[#e0bc5a]/90 hover:text-accent hover:bg-accent/20 transition-colors bg-transparent border-none cursor-pointer text-left"
+              className="flex items-center gap-2.5 w-full px-3 py-1.5 text-[13px] text-neutral-300 hover:text-[#a68a3d] hover:bg-[#a68a3d]/10 transition-colors bg-transparent border-none cursor-pointer text-left"
             >
               <Icon size={14} />
               {label}

@@ -120,8 +120,8 @@ export function Capsule() {
           capsuleState === 'error'
             ? 'jelly-capsule-error'
             : capsuleState === 'idle'
-              ? 'jelly-capsule text-[#c9a84c]'
-              : 'jelly-capsule-active text-[#c9a84c]'
+              ? 'jelly-capsule text-neutral-300'
+              : 'jelly-capsule-active text-neutral-200'
         }`}
         style={{ width: getCapsuleWidth() }}
         onPointerDown={handlePointerDown}

@@ -199,29 +199,23 @@ body.capsule-window #root {
 /* ─── Jelly Capsule — idle: dark obsidian orb ─── */
 .jelly-capsule {
   position: relative;
-  background: linear-gradient(160deg, #111 0%, #050505 50%, #000 100%);
+  background: linear-gradient(160deg, #0f0f0f 0%, #050505 50%, #000000 100%);
   border-radius: 9999px;
-  border: 1px solid rgba(201, 168, 76, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.05);
   box-shadow:
-    inset 0 1px 0 rgba(201, 168, 76, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
     inset 0 -1px 0 rgba(0, 0, 0, 0.8),
-    0 4px 12px rgba(0, 0, 0, 0.6),
-    0 0 15px rgba(201, 168, 76, 0.15);
+    0 4px 12px rgba(0, 0, 0, 0.8);
   overflow: visible; /* Changed from hidden to show glow properly */
 }
 .jelly-capsule::before {
   content: '';
   position: absolute;
-  top: -10%;
-  left: -10%;
-  width: 120%;
-  height: 120%;
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(201, 168, 76, 0.15) 0%,
-    rgba(201, 168, 76, 0.05) 30%,
-    transparent 60%
-  );
+  top: 0;
+  left: 10%;
+  width: 80%;
+  height: 30%;
+  background: linear-gradient(to bottom, rgba(255,255,255,0.03), transparent);
   border-radius: 50%;
   pointer-events: none;
   z-index: 1;
@@ -246,36 +240,35 @@ body.capsule-window #root {
   z-index: 0;
 }
 
-/* ─── Jelly Capsule — active: gold-lit dark orb ─── */
+/* ─── Jelly Capsule — active: imperial bronze-gold lit dark orb ─── */
 .jelly-capsule-active {
   position: relative;
-  background: linear-gradient(160deg, #181300 0%, #0d0a00 50%, #050400 100%);
+  background: linear-gradient(160deg, #111111 0%, #050505 50%, #000000 100%);
   border-radius: 9999px;
-  border: 1px solid rgba(201, 168, 76, 0.6);
+  border: 1px solid rgba(184, 153, 71, 0.3);
   box-shadow:
-    inset 0 2px 4px rgba(201, 168, 76, 0.3),
-    inset 0 -2px 6px rgba(0, 0, 0, 0.8),
-    0 4px 16px rgba(0, 0, 0, 0.7),
-    0 0 25px rgba(201, 168, 76, 0.3);
+    inset 0 1px 2px rgba(184, 153, 71, 0.15),
+    inset 0 -1px 4px rgba(0, 0, 0, 0.9),
+    0 4px 16px rgba(0, 0, 0, 0.8),
+    0 0 12px rgba(184, 153, 71, 0.1);
   overflow: visible; /* Changed from hidden to show glow properly */
 }
 .jelly-capsule-active::before {
   content: '';
   position: absolute;
-  top: -20%;
-  left: -10%;
-  width: 120%;
-  height: 140%;
+  top: -10%;
+  left: 0%;
+  width: 100%;
+  height: 100%;
   background: radial-gradient(
     ellipse at 50% 0%,
-    rgba(201, 168, 76, 0.25) 0%,
-    rgba(201, 168, 76, 0.08) 40%,
-    transparent 70%
+    rgba(184, 153, 71, 0.1) 0%,
+    transparent 50%
   );
   border-radius: 50%;
   pointer-events: none;
   z-index: 1;
-  animation: gold-pulse 2s ease-in-out infinite alternate;
+  animation: imperial-pulse 3s ease-in-out infinite alternate;
 }
 .jelly-capsule-active::after {
   content: '';
@@ -445,9 +438,9 @@ body.capsule-window #root {
   50% { transform: scale(1.04) scaleX(1.02); }
 }
 
-@keyframes gold-pulse {
-  0% { opacity: 0.7; transform: scale(0.98); }
-  100% { opacity: 1; transform: scale(1.02); }
+@keyframes imperial-pulse {
+  0% { opacity: 0.5; transform: scale(0.98); }
+  100% { opacity: 0.9; transform: scale(1.02); }
 }
 
 /* ─── Reduced Motion ─── */

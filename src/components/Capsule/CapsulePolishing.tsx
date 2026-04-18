@@ -23,11 +23,11 @@ export function CapsulePolishing() {
   return (
     <motion.div className="relative z-10 flex items-center gap-2 h-9 px-3">
       {/* Dot pulse animation */}
-      <div className="flex items-center gap-[3px] flex-shrink-0">
+      <div className="flex items-center gap-[3px] flex-shrink-0 mr-1">
         {[0, 1, 2].map((i) => (
           <motion.span
             key={i}
-            className="block w-[4px] h-[4px] rounded-full bg-[#c9a84c] shadow-[0_0_4px_rgba(201,168,76,0.6)]"
+            className="block w-[4px] h-[4px] rounded-full bg-[#a68a3d] shadow-[0_0_4px_rgba(166,138,61,0.5)]"
             animate={reduced ? undefined : { opacity: [0.3, 1, 0.3], scale: [0.8, 1.1, 0.8] }}
             transition={{
               repeat: Infinity,
@@ -39,14 +39,14 @@ export function CapsulePolishing() {
         ))}
       </div>
       {displayText ? (
-        <ScrollingText text={displayText} className="text-[11px] text-[#c9a84c] leading-snug font-medium drop-shadow-md" />
+        <ScrollingText text={displayText} className="text-[11px] text-neutral-200 leading-snug font-medium drop-shadow-sm" />
       ) : (
-        <p className="text-[11px] text-[#c9a84c] leading-snug truncate flex-1 min-w-0 font-medium drop-shadow-md">Thinking...</p>
+        <p className="text-[11px] text-neutral-200 leading-snug truncate flex-1 min-w-0 font-medium drop-shadow-sm">Thinking...</p>
       )}
       <button
         onClick={handleCancel}
         aria-label="Cancel polishing"
-        className="flex-shrink-0 p-1 rounded-full text-[#c9a84c]/70 hover:text-[#c9a84c] hover:bg-[#c9a84c]/15 transition-colors bg-transparent border-none cursor-pointer"
+        className="flex-shrink-0 p-1 rounded-full text-neutral-400 hover:text-[#a68a3d] hover:bg-[#a68a3d]/15 transition-colors bg-transparent border-none cursor-pointer"
       >
         <X size={12} />
       </button>
