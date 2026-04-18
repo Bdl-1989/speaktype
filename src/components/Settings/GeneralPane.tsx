@@ -214,7 +214,7 @@ export function GeneralPane() {
         <div className="flex items-center gap-3">
           <input
             type="range"
-            min={10}
+            min={0}
             max={300}
             step={10}
             value={config.max_recording_seconds}
@@ -222,7 +222,7 @@ export function GeneralPane() {
             className="flex-1 accent-accent"
           />
           <span className="text-[13px] text-text-secondary font-mono w-12 text-right">
-            {config.max_recording_seconds}s
+            {config.max_recording_seconds === 0 ? 'Off' : `${config.max_recording_seconds}s`}
           </span>
         </div>
       </Section>
