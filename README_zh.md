@@ -107,6 +107,12 @@ src-tauri/src/    Rust 后端
 - 旧配置文件仍可读取，但应用现在只使用精简后的配置模型
 - 当前精简版默认只使用键盘模拟输出
 
+## 模型接入教程（完整拷贝）
+
+- `docs/model-integration-guides.md`
+- `docs/integration-cloud-voice-model.md`
+- `docs/integration-llm-for-ai-correction.md`
+
 ## 许可证
 
 MIT

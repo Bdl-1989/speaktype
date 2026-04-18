@@ -26,7 +26,7 @@ const NEG_SEQUENCE: u8 = 0x2;
 const JSON_SERIALIZATION: u8 = 0x1;
 const NO_SERIALIZATION: u8 = 0x0;
 const GZIP_COMPRESSION: u8 = 0x1;
-const FINAL_RESPONSE_TIMEOUT_SECS: u64 = 3;
+const FINAL_RESPONSE_TIMEOUT_SECS: u64 = 6;
 
 enum ParsedResponse {
     Partial(String),
