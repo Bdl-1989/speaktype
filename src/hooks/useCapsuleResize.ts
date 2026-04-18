@@ -46,8 +46,8 @@ export function useCapsuleResize() {
 
   useEffect(() => {
     const size = getSizeForState(pipelineState, capsuleExpanded, hasError, contextMenuOpen)
-    const windowWidth = size.width + 24
-    const windowHeight = size.height + 24
+    const windowWidth = size.width + 32 // Add extra padding for capsule shadows
+    const windowHeight = size.height + 32
 
     import('@tauri-apps/api/window')
       .then(async ({ getCurrentWindow, LogicalSize, LogicalPosition, currentMonitor }) => {

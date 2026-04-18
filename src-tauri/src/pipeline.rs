@@ -40,12 +40,8 @@ const SELECTED_TEXT_CAPTURE_DELAY_MS: u64 = 60;
 const CLIPBOARD_COPY_SETTLE_MS: u64 = 100;
 /// Interval for polling audio volume during recording.
 const VOLUME_POLL_INTERVAL_MS: u64 = 50;
-/// Timeout for STT early snapshot after recording stops.
-const STT_EARLY_TIMEOUT_SECS: u64 = 10;
-/// Timeout for STT drain completion after early snapshot.
-const STT_DRAIN_TIMEOUT_SECS: u64 = 5;
-/// Delay before taking early STT snapshot (seconds).
-const STT_EARLY_SNAPSHOT_DELAY_SECS: u64 = 2;
+/// Timeout for STT finalization after recording stops.
+const STT_FINALIZE_TIMEOUT_SECS: u64 = 120;
 
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -85,10 +81,7 @@ pub struct PipelineHandle {
     audio_handle: Arc<Mutex<Option<AudioCaptureHandle>>>,
     audio_volume: Arc<Mutex<f32>>,
     accumulated_text: Arc<Mutex<String>>,
-    latest_partial: Arc<Mutex<String>>,
-    stt_early_ready: Mutex<Arc<Notify>>,
-    stt_drain_done: Mutex<Arc<Notify>>,
-    early_snapshot_text: Arc<Mutex<Option<String>>>,
+    stt_done: Mutex<Arc<Notify>>,
     abort_flag: Arc<AtomicBool>,
     preloaded_config: Arc<Mutex<Option<storage::AppConfig>>>,
     preloaded_app_ctx: Arc<Mutex<Option<app_detector::AppContext>>>,
@@ -106,10 +99,7 @@ impl PipelineHandle {
             audio_handle: Arc::new(Mutex::new(None)),
             audio_volume: Arc::new(Mutex::new(0.0)),
             accumulated_text: Arc::new(Mutex::new(String::new())),
-            latest_partial: Arc::new(Mutex::new(String::new())),
-            stt_early_ready: Mutex::new(Arc::new(Notify::new())),
-            stt_drain_done: Mutex::new(Arc::new(Notify::new())),
-            early_snapshot_text: Arc::new(Mutex::new(None)),
+            stt_done: Mutex::new(Arc::new(Notify::new())),
             abort_flag: Arc::new(AtomicBool::new(false)),
             preloaded_config: Arc::new(Mutex::new(None)),
             preloaded_app_ctx: Arc::new(Mutex::new(None)),
@@ -165,9 +155,11 @@ impl PipelineHandle {
             *handle = None;
         }
 
-        // Unblock stop() if it's waiting on stt signals
-        self.stt_early_ready.lock().unwrap_or_else(|e| e.into_inner()).notify_one();
-        self.stt_drain_done.lock().unwrap_or_else(|e| e.into_inner()).notify_one();
+        // Unblock stop() if it's waiting on stt completion
+        self.stt_done
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .notify_one();
 
         // Clear accumulated text
         self.accumulated_text
@@ -268,21 +260,12 @@ impl PipelineHandle {
         }
         crate::refresh_tray(&self.app_handle);
 
-        // Clear accumulated text and create fresh Notify instances
+        // Clear accumulated text and create fresh Notify instance
         self.accumulated_text
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clear();
-        self.latest_partial
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
-        *self
-            .early_snapshot_text
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = None;
-        *self.stt_early_ready.lock().unwrap_or_else(|e| e.into_inner()) = Arc::new(Notify::new());
-        *self.stt_drain_done.lock().unwrap_or_else(|e| e.into_inner()) = Arc::new(Notify::new());
+        *self.stt_done.lock().unwrap_or_else(|e| e.into_inner()) = Arc::new(Notify::new());
 
         // P0-2: Load config BEFORE starting audio capture — fail fast on missing API key
         let config_data = self.load_config().await;
@@ -412,13 +395,14 @@ impl PipelineHandle {
         // STT streaming task — provider is already connected
         let app_handle = self.app_handle.clone();
         let accumulated = self.accumulated_text.clone();
-        let latest_partial = self.latest_partial.clone();
-        let stt_early_ready = self.stt_early_ready.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let stt_drain_done = self.stt_drain_done.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let early_snapshot = self.early_snapshot_text.clone();
+        let stt_done = self
+            .stt_done
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
 
         tokio::spawn(async move {
-            // Phase 1: Forward audio to STT and receive transcripts while recording
+            // Forward audio to STT and receive transcripts while recording
             loop {
                 tokio::select! {
                     chunk = audio_rx.recv() => {
@@ -427,6 +411,21 @@ impl PipelineHandle {
                                 let _ = provider.send_audio(&data).await;
                             }
                             None => {
+                                // Audio channel closed — disconnect and capture final transcript
+                                match provider.disconnect().await {
+                                    Ok(Some(text)) => {
+                                        let mut acc = accumulated.lock().unwrap_or_else(|e| e.into_inner());
+                                        acc.push_str(&text);
+                                        let current = acc.clone();
+                                        drop(acc);
+                                        let _ = app_handle.emit("stt:final", &current);
+                                    }
+                                    Ok(None) => {}
+                                    Err(e) => {
+                                        tracing::error!("STT disconnect error: {}", e);
+                                        let _ = app_handle.emit("pipeline:error", format!("STT error: {e}"));
+                                    }
+                                }
                                 break;
                             }
                         }
@@ -434,11 +433,9 @@ impl PipelineHandle {
                     transcript = provider.recv_transcript() => {
                         match transcript {
                             Ok(Some(TranscriptEvent::Partial { text })) => {
-                                *latest_partial.lock().unwrap_or_else(|e| e.into_inner()) = text.clone();
                                 let _ = app_handle.emit("stt:partial", &text);
                             }
                             Ok(Some(TranscriptEvent::Final { text, .. })) => {
-                                latest_partial.lock().unwrap_or_else(|e| e.into_inner()).clear();
                                 let mut acc = accumulated.lock().unwrap_or_else(|e| e.into_inner());
                                 acc.push_str(&text);
                                 acc.push(' ');
@@ -459,104 +456,8 @@ impl PipelineHandle {
                     }
                 }
             }
-
-            // Phase 2: Send final frame and drain with early snapshot
-            if let Err(e) = provider.send_final_frame().await {
-                tracing::error!("STT send_final_frame error: {}", e);
-            }
-
-            let early_timer = tokio::time::sleep(std::time::Duration::from_secs(STT_EARLY_SNAPSHOT_DELAY_SECS));
-            tokio::pin!(early_timer);
-            let mut early_signaled = false;
-
-            let drain_deadline = tokio::time::Instant::now()
-                + std::time::Duration::from_secs(STT_EARLY_SNAPSHOT_DELAY_SECS + 3);
-
-            fn take_snapshot(accumulated: &Mutex<String>, latest_partial: &Mutex<String>) -> String {
-                let acc = accumulated.lock().unwrap_or_else(|e| e.into_inner());
-                let partial = latest_partial.lock().unwrap_or_else(|e| e.into_inner());
-                let mut snapshot = acc.clone();
-                if !partial.is_empty() {
-                    snapshot.push_str(&partial);
-                }
-                snapshot
-            }
-
-            loop {
-                tokio::select! {
-                    _ = &mut early_timer, if !early_signaled => {
-                        let snapshot = take_snapshot(&accumulated, &latest_partial);
-                        tracing::info!("[Pipeline] Early snapshot taken (chars={})", snapshot.chars().count());
-                        *early_snapshot.lock().unwrap_or_else(|e| e.into_inner()) = Some(snapshot);
-                        stt_early_ready.notify_one();
-                        early_signaled = true;
-                    }
-                    _ = tokio::time::sleep_until(drain_deadline) => {
-                        tracing::warn!("[Pipeline] STT drain hit hard timeout");
-                        break;
-                    }
-                    transcript = provider.recv_transcript() => {
-                        match transcript {
-                            Ok(Some(TranscriptEvent::Partial { text })) => {
-                                *latest_partial.lock().unwrap_or_else(|e| e.into_inner()) = text.clone();
-                                let _ = app_handle.emit("stt:partial", &text);
-                            }
-                            Ok(Some(TranscriptEvent::Final { text, .. })) => {
-                                latest_partial.lock().unwrap_or_else(|e| e.into_inner()).clear();
-                                let mut acc = accumulated.lock().unwrap_or_else(|e| e.into_inner());
-                                acc.push_str(&text);
-                                acc.push(' ');
-                                let current = acc.clone();
-                                drop(acc);
-                                let _ = app_handle.emit("stt:final", &current);
-
-                                if !early_signaled {
-                                    let snapshot = take_snapshot(&accumulated, &latest_partial);
-                                    tracing::info!("[Pipeline] Early snapshot taken on Final (chars={})", snapshot.chars().count());
-                                    *early_snapshot.lock().unwrap_or_else(|e| e.into_inner()) = Some(snapshot);
-                                    stt_early_ready.notify_one();
-                                    early_signaled = true;
-                                }
-                            }
-                            Ok(Some(TranscriptEvent::Error { message })) => {
-                                tracing::error!("STT drain error: {}", message);
-                                break;
-                            }
-                            Ok(None) | Err(_) => {
-                                tracing::debug!("[Pipeline] STT drain: WebSocket closed or recv error");
-                                break;
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-
-            // Ensure early snapshot is signaled even if drain ended before timer
-            if !early_signaled {
-                let snapshot = take_snapshot(&accumulated, &latest_partial);
-                *early_snapshot.lock().unwrap_or_else(|e| e.into_inner()) = Some(snapshot);
-                stt_early_ready.notify_one();
-            }
-
-            // Capture any remaining text from disconnect
-            match provider.disconnect().await {
-                Ok(Some(text)) => {
-                    let mut acc = accumulated.lock().unwrap_or_else(|e| e.into_inner());
-                    if !text.is_empty() && !acc.contains(&text) {
-                        acc.push_str(&text);
-                        let current = acc.clone();
-                        drop(acc);
-                        let _ = app_handle.emit("stt:final", &current);
-                    }
-                }
-                Ok(None) => {}
-                Err(e) => {
-                    tracing::error!("STT disconnect error: {}", e);
-                }
-            }
-
-            stt_drain_done.notify_one();
+            // Signal that STT processing is complete
+            stt_done.notify_one();
         });
 
         Ok(())
@@ -661,117 +562,38 @@ impl PipelineHandle {
             None
         };
 
-        let first_raw_text;
-        let final_raw_text;
-        let mut final_text = String::new();
-        let mut llm_elapsed = std::time::Duration::ZERO;
-
-        let stt_early_ready = self.stt_early_ready.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let stt_done = self
+            .stt_done
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         tokio::select! {
-            _ = stt_early_ready.notified() => {
-                tracing::debug!("STT early snapshot ready");
+            _ = stt_done.notified() => {
+                tracing::debug!("STT task completed");
             }
-            _ = tokio::time::sleep(std::time::Duration::from_secs(STT_EARLY_TIMEOUT_SECS)) => {
-                tracing::warn!("STT early snapshot timed out after {}s", STT_EARLY_TIMEOUT_SECS);
+            _ = tokio::time::sleep(std::time::Duration::from_secs(STT_FINALIZE_TIMEOUT_SECS)) => {
+                tracing::warn!(
+                    "STT task timed out after {}s, using accumulated text so far",
+                    STT_FINALIZE_TIMEOUT_SECS
+                );
             }
         }
 
         let stt_elapsed = stop_start.elapsed();
 
         if self.abort_flag.load(Ordering::SeqCst) {
-            tracing::info!("Pipeline aborted after early STT wait, skipping LLM and output");
+            tracing::info!("Pipeline aborted after STT wait, skipping LLM and output");
             return Ok(());
         }
 
-        first_raw_text = self
-            .early_snapshot_text
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .unwrap_or_default()
-            .trim()
-            .to_string();
-
-        if !first_raw_text.is_empty() {
-            tracing::info!("STT early raw_text: {}", first_raw_text);
-
-            if let Some(llm_config) = &llm_config {
-                self.set_state(PipelineState::Polishing);
-                let llm_start = std::time::Instant::now();
-                let provider = llm::create_provider("doubao-ark", Some(self.shared_client.clone()));
-                let app_handle = self.app_handle.clone();
-                let on_chunk: llm::ChunkCallback = Box::new(move |chunk: &str| {
-                    let _ = app_handle.emit("llm:chunk", chunk);
-                });
-                let req = PolishRequest {
-                    raw_text: first_raw_text.clone(),
-                    app_type: app_ctx.app_type,
-                    dictionary: dictionary_words.clone(),
-                    translate_enabled: config.translate_enabled,
-                    target_lang: config.target_lang.clone(),
-                    selected_text: selected_text.clone(),
-                };
-
-                match provider.polish(llm_config, &req, Some(&on_chunk)).await {
-                    Ok(response) => {
-                        if self.abort_flag.load(Ordering::SeqCst) {
-                            tracing::info!("Pipeline aborted after first LLM polish, skipping output");
-                            return Ok(());
-                        }
-                        final_text = response.polished_text;
-                        llm_elapsed += llm_start.elapsed();
-                        if let Err(e) = self.output_text(&final_text, &app_ctx.app_name, &config).await {
-                            tracing::error!("First output failed: {}", e);
-                            let _ = self.app_handle.emit("pipeline:error", format!("Output failed: {e}"));
-                        }
-                    }
-                    Err(e) => {
-                        if self.abort_flag.load(Ordering::SeqCst) {
-                            tracing::info!("Pipeline aborted after first LLM error, skipping output");
-                            return Ok(());
-                        }
-                        tracing::error!("First LLM polish failed: {}, outputting raw text", e);
-                        final_text = first_raw_text.clone();
-                        llm_elapsed += llm_start.elapsed();
-                        let _ = self.app_handle.emit("pipeline:error", format!("LLM polishing failed: {e}"));
-                        if let Err(e) = self.output_text(&final_text, &app_ctx.app_name, &config).await {
-                            tracing::error!("First output failed: {}", e);
-                            let _ = self.app_handle.emit("pipeline:error", format!("Output failed: {e}"));
-                        }
-                    }
-                }
-            } else {
-                final_text = first_raw_text.clone();
-                if let Err(e) = self.output_text(&final_text, &app_ctx.app_name, &config).await {
-                    tracing::error!("First output failed: {}", e);
-                    let _ = self.app_handle.emit("pipeline:error", format!("Output failed: {e}"));
-                }
-            }
-        }
-
-        let stt_drain_done = self.stt_drain_done.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        tokio::select! {
-            _ = stt_drain_done.notified() => {
-                tracing::debug!("STT drain completed");
-            }
-            _ = tokio::time::sleep(std::time::Duration::from_secs(STT_DRAIN_TIMEOUT_SECS)) => {
-                tracing::warn!("STT drain timed out after {}s", STT_DRAIN_TIMEOUT_SECS);
-            }
-        }
-
-        if self.abort_flag.load(Ordering::SeqCst) {
-            tracing::info!("Pipeline aborted after STT drain wait");
-            return Ok(());
-        }
-
-        final_raw_text = self
+        let raw_text = self
             .accumulated_text
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .trim()
             .to_string();
 
-        if final_raw_text.is_empty() {
+        if raw_text.is_empty() {
             let _ = self
                 .app_handle
                 .emit("pipeline:error", "No speech detected. Please try again.");
@@ -779,67 +601,61 @@ impl PipelineHandle {
             return Ok(());
         }
 
-        if final_raw_text != first_raw_text {
-            tracing::info!("STT final raw_text differs from early snapshot, replacing output");
-            if let Some(llm_config) = &llm_config {
-                self.set_state(PipelineState::Polishing);
-                let llm_start = std::time::Instant::now();
-                let provider = llm::create_provider("doubao-ark", Some(self.shared_client.clone()));
-                let app_handle = self.app_handle.clone();
-                let on_chunk: llm::ChunkCallback = Box::new(move |chunk: &str| {
-                    let _ = app_handle.emit("llm:chunk", chunk);
-                });
-                let req = PolishRequest {
-                    raw_text: final_raw_text.clone(),
-                    app_type: app_ctx.app_type,
-                    dictionary: dictionary_words.clone(),
-                    translate_enabled: config.translate_enabled,
-                    target_lang: config.target_lang.clone(),
-                    selected_text,
-                };
+        let final_text;
+        let llm_elapsed;
 
-                match provider.polish(llm_config, &req, Some(&on_chunk)).await {
-                    Ok(response) => {
-                        if self.abort_flag.load(Ordering::SeqCst) {
-                            tracing::info!("Pipeline aborted after final LLM polish, keeping first output");
-                            return Ok(());
-                        }
-                        final_text = response.polished_text;
-                        llm_elapsed += llm_start.elapsed();
-                        if let Err(e) = self.replace_output_text(&final_text, &app_ctx.app_name, &config).await {
-                            tracing::error!("Final replace output failed: {}", e);
-                            let _ = self.app_handle.emit("pipeline:error", format!("Output failed: {e}"));
-                        }
+        if let Some(llm_config) = &llm_config {
+            self.set_state(PipelineState::Polishing);
+            let llm_start = std::time::Instant::now();
+            let provider = llm::create_provider("doubao-ark", Some(self.shared_client.clone()));
+            let app_handle = self.app_handle.clone();
+            let on_chunk: llm::ChunkCallback = Box::new(move |chunk: &str| {
+                let _ = app_handle.emit("llm:chunk", chunk);
+            });
+            let req = PolishRequest {
+                raw_text: raw_text.clone(),
+                app_type: app_ctx.app_type,
+                dictionary: dictionary_words.clone(),
+                translate_enabled: config.translate_enabled,
+                target_lang: config.target_lang.clone(),
+                selected_text,
+            };
+
+            match provider.polish(llm_config, &req, Some(&on_chunk)).await {
+                Ok(response) => {
+                    if self.abort_flag.load(Ordering::SeqCst) {
+                        tracing::info!("Pipeline aborted after LLM polish, skipping output");
+                        return Ok(());
                     }
-                    Err(e) => {
-                        if self.abort_flag.load(Ordering::SeqCst) {
-                            tracing::info!("Pipeline aborted after final LLM error, keeping first output");
-                            return Ok(());
-                        }
-                        tracing::error!("Final LLM polish failed: {}, replacing with raw text", e);
-                        final_text = final_raw_text.clone();
-                        llm_elapsed += llm_start.elapsed();
-                        let _ = self.app_handle.emit("pipeline:error", format!("LLM polishing failed: {e}"));
-                        if let Err(e) = self.replace_output_text(&final_text, &app_ctx.app_name, &config).await {
-                            tracing::error!("Final replace output failed: {}", e);
-                            let _ = self.app_handle.emit("pipeline:error", format!("Output failed: {e}"));
-                        }
-                    }
+                    final_text = response.polished_text;
+                    llm_elapsed = llm_start.elapsed();
                 }
-            } else {
-                final_text = final_raw_text.clone();
-                if !first_raw_text.is_empty() {
-                    if let Err(e) = self.replace_output_text(&final_text, &app_ctx.app_name, &config).await {
-                        tracing::error!("Final replace output failed: {}", e);
-                        let _ = self.app_handle.emit("pipeline:error", format!("Output failed: {e}"));
+                Err(e) => {
+                    if self.abort_flag.load(Ordering::SeqCst) {
+                        tracing::info!("Pipeline aborted after LLM error, skipping output");
+                        return Ok(());
                     }
-                } else if let Err(e) = self.output_text(&final_text, &app_ctx.app_name, &config).await {
-                    tracing::error!("Final output failed: {}", e);
-                    let _ = self.app_handle.emit("pipeline:error", format!("Output failed: {e}"));
+                    tracing::error!("LLM polish failed: {}, outputting raw text", e);
+                    let _ = self
+                        .app_handle
+                        .emit("pipeline:error", format!("LLM polishing failed: {e}"));
+                    final_text = raw_text.clone();
+                    llm_elapsed = llm_start.elapsed();
                 }
             }
-        } else if final_text.is_empty() {
-            final_text = final_raw_text.clone();
+        } else {
+            final_text = raw_text.clone();
+            llm_elapsed = std::time::Duration::ZERO;
+        }
+
+        if let Err(e) = self
+            .output_text(&final_text, &app_ctx.app_name, &config)
+            .await
+        {
+            tracing::error!("Output failed: {}", e);
+            let _ = self
+                .app_handle
+                .emit("pipeline:error", format!("Output failed: {e}"));
         }
 
         let total_elapsed = stop_start.elapsed();
@@ -851,11 +667,14 @@ impl PipelineHandle {
             .map(|start| start.elapsed().as_millis() as i64);
 
         tracing::info!(
-            "[Pipeline Timing] Total stop(): {}ms (STT early: {}ms, LLM: {}ms, Output+Save: {}ms)",
+            "[Pipeline Timing] Total stop(): {}ms (STT: {}ms, LLM: {}ms, Output+Save: {}ms)",
             total_elapsed.as_millis(),
             stt_elapsed.as_millis(),
             llm_elapsed.as_millis(),
-            total_elapsed.as_millis().saturating_sub(stt_elapsed.as_millis()).saturating_sub(llm_elapsed.as_millis()),
+            total_elapsed
+                .as_millis()
+                .saturating_sub(stt_elapsed.as_millis())
+                .saturating_sub(llm_elapsed.as_millis()),
         );
 
         let _ = self.app_handle.emit(
@@ -874,7 +693,7 @@ impl PipelineHandle {
             created_at: now,
             app_name: app_ctx.app_name,
             app_type: format!("{:?}", app_ctx.app_type),
-            raw_text: final_raw_text,
+            raw_text,
             polished_text: final_text,
             language: None,
             duration_ms,
@@ -914,32 +733,6 @@ impl PipelineHandle {
 
         let output = output::create_output(mode);
         output.type_text(text).await?;
-
-        let _ = self.app_handle.emit("pipeline:target_app", app_name);
-
-        Ok(())
-    }
-
-    async fn replace_output_text(
-        &self,
-        text: &str,
-        app_name: &str,
-        _config: &storage::AppConfig,
-    ) -> Result<()> {
-        self.set_state(PipelineState::Outputting);
-
-        let mode = OutputMode::Keyboard;
-
-        if mode == OutputMode::Keyboard && !is_accessibility_trusted() {
-            anyhow::bail!(
-                "Accessibility permission is required for keyboard output. \
-                 Please go to System Settings → Privacy & Security → Accessibility \
-                 and enable OpenTypeless."
-            );
-        }
-
-        let output = output::create_output(mode);
-        output.replace_text(text).await?;
 
         let _ = self.app_handle.emit("pipeline:target_app", app_name);
 

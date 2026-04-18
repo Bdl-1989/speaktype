@@ -97,7 +97,7 @@ export function Capsule() {
     >
       {/* Persistent outer shell — jelly capsule */}
       <motion.div
-        className={`absolute left-3 rounded-full pointer-events-auto shrink-0 ${
+        className={`absolute left-4 rounded-full pointer-events-auto shrink-0 ${
           capsuleState === 'error'
             ? 'jelly-capsule-error'
             : capsuleState === 'idle'
@@ -108,6 +108,8 @@ export function Capsule() {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
       >
+        {/* We add a specific overflow hidden container for the inner content so shadows can bleed out of parent */}
+        <div className="jelly-capsule-content" />
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={capsuleState}
