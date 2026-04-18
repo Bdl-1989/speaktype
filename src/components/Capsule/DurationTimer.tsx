@@ -31,7 +31,7 @@ export function DurationTimer() {
   const ss = String(seconds % 60).padStart(2, '0')
 
   return (
-    <span className="text-[11px] font-mono text-white/80 tabular-nums">
+    <span className="text-[11px] font-mono text-[#c9a84c]/90 tabular-nums drop-shadow-md">
       {mm}:{ss}
     </span>
   )

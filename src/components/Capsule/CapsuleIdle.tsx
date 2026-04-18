@@ -23,7 +23,7 @@ export function CapsuleIdle() {
         }
         transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
       >
-        <CapsuleLogo size={18} className="drop-shadow-sm" />
+        <CapsuleLogo size={18} className="drop-shadow-[0_0_8px_rgba(201,168,76,0.5)]" />
       </motion.div>
     </motion.div>
   )

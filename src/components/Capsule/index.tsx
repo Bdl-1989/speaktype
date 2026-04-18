@@ -102,7 +102,7 @@ export function Capsule() {
             ? 'jelly-capsule-error'
             : capsuleState === 'idle'
               ? 'jelly-capsule text-[#c9a84c]'
-              : 'jelly-capsule-active text-white'
+              : 'jelly-capsule-active text-[#c9a84c]'
         }`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

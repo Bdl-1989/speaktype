@@ -24,9 +24,9 @@ export function CapsuleError() {
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.3, ease: 'easeOut' }}
     >
-      {/* White dot */}
-      <motion.div className="w-2 h-2 rounded-full bg-white/80 flex-shrink-0" />
-      <p className="text-[11px] text-white truncate flex-1">
+      {/* Red dot */}
+      <motion.div className="w-2 h-2 rounded-full bg-red-500/80 flex-shrink-0 shadow-[0_0_4px_rgba(239,68,68,0.5)]" />
+      <p className="text-[11px] text-red-200 truncate flex-1 font-medium drop-shadow-md">
         {pipelineError || 'An error occurred'}
       </p>
     </motion.div>

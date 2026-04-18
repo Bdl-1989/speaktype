@@ -119,7 +119,7 @@ export function SubtitleOverlay({ finalTranscript, partialTranscript }: Subtitle
                   }}
                   className="w-full text-center mb-2"
                 >
-                  <p className="text-[13px] leading-relaxed font-medium text-accent drop-shadow-[0_0_8px_rgba(201,168,76,0.8)] px-4 py-1.5 rounded-full bg-black/60 backdrop-blur-sm border border-accent/30 inline-block max-w-full">
+                  <p className="text-[13px] leading-relaxed font-medium text-accent drop-shadow-[0_0_8px_rgba(201,168,76,0.9)] px-4 py-1.5 rounded-full bg-[#0a0a0a]/80 backdrop-blur-md border border-accent/50 shadow-[0_4px_16px_rgba(0,0,0,0.8)] inline-block max-w-full">
                     {segment.text}
                   </p>
                 </motion.div>
@@ -136,7 +136,7 @@ export function SubtitleOverlay({ finalTranscript, partialTranscript }: Subtitle
                 exit={{ opacity: 0 }}
                 className="w-full text-center mb-2"
               >
-                <p className="text-[12px] leading-relaxed font-normal text-accent/60 drop-shadow-[0_0_6px_rgba(201,168,76,0.4)] px-4 py-1 rounded-full bg-black/40 backdrop-blur-sm border border-accent/20 inline-block max-w-full">
+                <p className="text-[12px] leading-relaxed font-normal text-accent/60 drop-shadow-[0_0_6px_rgba(201,168,76,0.4)] px-4 py-1 rounded-full bg-[#0a0a0a]/60 backdrop-blur-sm border border-accent/30 inline-block max-w-full">
                   {partialTranscript}
                 </p>
               </motion.div>

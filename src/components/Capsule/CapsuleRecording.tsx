@@ -30,14 +30,14 @@ export function CapsuleRecording() {
 
       {/* Original capsule content */}
       <motion.div className="relative z-10 flex items-center gap-2 h-9 px-3">
-        {/* White pulse dot — gentle opacity loop */}
+        {/* Gold pulse dot — gentle opacity loop */}
         <motion.div
-          className="w-2 h-2 rounded-full bg-white/80 flex-shrink-0"
-          animate={reduced ? undefined : { opacity: [1, 0.5, 1] }}
+          className="w-2 h-2 rounded-full bg-[#c9a84c] flex-shrink-0"
+          animate={reduced ? undefined : { opacity: [1, 0.4, 1], scale: [1, 1.1, 1] }}
           transition={{ repeat: Infinity, duration: 1.5, ease: 'easeInOut' }}
         />
         {displayText ? (
-          <ScrollingText text={displayText} className="text-[11px] text-white leading-snug" />
+          <ScrollingText text={displayText} className="text-[11px] text-[#c9a84c] leading-snug font-medium drop-shadow-md" />
         ) : (
           <>
             <Waveform />
@@ -48,7 +48,7 @@ export function CapsuleRecording() {
         <button
           onClick={handleCancel}
           aria-label="Cancel recording"
-          className="flex-shrink-0 p-1 rounded-full text-white/70 hover:text-white hover:bg-white/15 transition-colors bg-transparent border-none cursor-pointer"
+          className="flex-shrink-0 p-1 rounded-full text-[#c9a84c]/70 hover:text-[#c9a84c] hover:bg-[#c9a84c]/15 transition-colors bg-transparent border-none cursor-pointer"
         >
           <X size={12} />
         </button>

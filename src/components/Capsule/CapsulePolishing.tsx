@@ -27,7 +27,7 @@ export function CapsulePolishing() {
         {[0, 1, 2].map((i) => (
           <motion.span
             key={i}
-            className="block w-[4px] h-[4px] rounded-full bg-white/80"
+            className="block w-[4px] h-[4px] rounded-full bg-[#c9a84c] shadow-[0_0_4px_rgba(201,168,76,0.6)]"
             animate={reduced ? undefined : { opacity: [0.3, 1, 0.3], scale: [0.8, 1.1, 0.8] }}
             transition={{
               repeat: Infinity,
@@ -39,14 +39,14 @@ export function CapsulePolishing() {
         ))}
       </div>
       {displayText ? (
-        <ScrollingText text={displayText} className="text-[11px] text-white leading-snug" />
+        <ScrollingText text={displayText} className="text-[11px] text-[#c9a84c] leading-snug font-medium drop-shadow-md" />
       ) : (
-        <p className="text-[11px] text-white leading-snug truncate flex-1 min-w-0">Thinking...</p>
+        <p className="text-[11px] text-[#c9a84c] leading-snug truncate flex-1 min-w-0 font-medium drop-shadow-md">Thinking...</p>
       )}
       <button
         onClick={handleCancel}
         aria-label="Cancel polishing"
-        className="flex-shrink-0 p-1 rounded-full text-white/70 hover:text-white hover:bg-white/15 transition-colors bg-transparent border-none cursor-pointer"
+        className="flex-shrink-0 p-1 rounded-full text-[#c9a84c]/70 hover:text-[#c9a84c] hover:bg-[#c9a84c]/15 transition-colors bg-transparent border-none cursor-pointer"
       >
         <X size={12} />
       </button>
