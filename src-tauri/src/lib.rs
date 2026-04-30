@@ -154,8 +154,24 @@ async fn update_config(
 async fn test_stt_connection(
     app_id: String,
     access_token: String,
-    _provider: String,
+    provider: String,
+    funasr_ws_url: Option<String>,
+    funasr_mode: Option<String>,
+    funasr_use_itn: Option<bool>,
+    funasr_chunk_size: Option<[i32; 3]>,
 ) -> Result<bool, String> {
+    if provider == stt::STT_PROVIDER_FUNASR_LOCAL {
+        let ws_url = funasr_ws_url.unwrap_or_else(|| "ws://127.0.0.1:10096".to_string());
+        let mode = funasr_mode.unwrap_or_else(|| "2pass".to_string());
+        let use_itn = funasr_use_itn.unwrap_or(true);
+        let chunk_size = funasr_chunk_size.unwrap_or([5, 10, 5]);
+        return Ok(
+            stt::funasr::FunasrProvider::probe(&ws_url, &mode, use_itn, chunk_size)
+                .await
+                .is_ok(),
+        );
+    }
+
     if app_id.is_empty() || access_token.is_empty() {
         return Ok(false);
     }
@@ -252,8 +268,24 @@ async fn fetch_llm_models(api_key: String, base_url: String) -> Result<Vec<Strin
 async fn bench_stt_connection(
     app_id: String,
     access_token: String,
-    _provider: String,
+    provider: String,
+    funasr_ws_url: Option<String>,
+    funasr_mode: Option<String>,
+    funasr_use_itn: Option<bool>,
+    funasr_chunk_size: Option<[i32; 3]>,
 ) -> Result<u32, String> {
+    if provider == stt::STT_PROVIDER_FUNASR_LOCAL {
+        let ws_url = funasr_ws_url.unwrap_or_else(|| "ws://127.0.0.1:10096".to_string());
+        let mode = funasr_mode.unwrap_or_else(|| "2pass".to_string());
+        let use_itn = funasr_use_itn.unwrap_or(true);
+        let chunk_size = funasr_chunk_size.unwrap_or([5, 10, 5]);
+        let t0 = std::time::Instant::now();
+        stt::funasr::FunasrProvider::probe(&ws_url, &mode, use_itn, chunk_size)
+            .await
+            .map_err(|e| e.to_string())?;
+        return Ok(t0.elapsed().as_millis() as u32);
+    }
+
     if app_id.is_empty() || access_token.is_empty() {
         return Err("App ID or Access Token is empty".to_string());
     }

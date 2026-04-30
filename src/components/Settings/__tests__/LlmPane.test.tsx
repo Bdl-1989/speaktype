@@ -30,11 +30,20 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 
+vi.mock('../../../lib/tauri', () => ({
+  testSttConnection: vi.fn().mockResolvedValue(true),
+}))
+
 const mockAppStore = {
   config: {
+    stt_provider: 'doubao' as const,
     stt_app_id: '',
     stt_access_token: '',
     stt_language: 'multi',
+    funasr_ws_url: 'ws://127.0.0.1:10096',
+    funasr_mode: '2pass' as const,
+    funasr_use_itn: true,
+    funasr_chunk_size: [5, 10, 5] as [number, number, number],
     llm_api_key: '',
     llm_endpoint_id: '',
     polish_enabled: true,
@@ -66,9 +75,14 @@ vi.mock('../../../stores/appStore', () => ({
 describe('LlmPane', () => {
   beforeEach(() => {
     mockAppStore.config = {
+      stt_provider: 'doubao',
       stt_app_id: '',
       stt_access_token: '',
       stt_language: 'multi',
+      funasr_ws_url: 'ws://127.0.0.1:10096',
+      funasr_mode: '2pass',
+      funasr_use_itn: true,
+      funasr_chunk_size: [5, 10, 5],
       llm_api_key: '',
       llm_endpoint_id: '',
       polish_enabled: true,
@@ -95,7 +109,7 @@ describe('LlmPane', () => {
   it('renders the simplified provider notice', () => {
     render(<LlmPane />)
     expect(screen.getByText('Stored locally')).toBeInTheDocument()
-    expect(screen.getByText('Doubao Streaming ASR 2.0 + Doubao Ark')).toBeInTheDocument()
+    expect(screen.getByText('Doubao Streaming ASR 2.0 / FunASR Local + Doubao Ark')).toBeInTheDocument()
   })
 
   it('updates STT and LLM credentials', () => {
@@ -122,8 +136,15 @@ describe('LlmPane', () => {
 
   it('updates speech language', () => {
     render(<LlmPane />)
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ja' } })
+    fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: 'ja' } })
     expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ stt_language: 'ja' })
+  })
+
+  it('shows FunASR fields when local provider is selected', () => {
+    mockAppStore.config.stt_provider = 'funasr_local'
+    render(<LlmPane />)
+    expect(screen.getByPlaceholderText('ws://127.0.0.1:10096')).toBeInTheDocument()
+    expect(screen.getByText('FunASR Mode')).toBeInTheDocument()
   })
 
   it('updates feature toggles', () => {

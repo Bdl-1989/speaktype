@@ -23,6 +23,30 @@ export async function updateConfig(config: AppConfig): Promise<void> {
   return invoke('update_config', { config })
 }
 
+export async function testSttConnection(config: AppConfig): Promise<boolean> {
+  return invoke('test_stt_connection', {
+    appId: config.stt_app_id,
+    accessToken: config.stt_access_token,
+    provider: config.stt_provider,
+    funasrWsUrl: config.funasr_ws_url,
+    funasrMode: config.funasr_mode,
+    funasrUseItn: config.funasr_use_itn,
+    funasrChunkSize: config.funasr_chunk_size,
+  })
+}
+
+export async function benchSttConnection(config: AppConfig): Promise<number> {
+  return invoke('bench_stt_connection', {
+    appId: config.stt_app_id,
+    accessToken: config.stt_access_token,
+    provider: config.stt_provider,
+    funasrWsUrl: config.funasr_ws_url,
+    funasrMode: config.funasr_mode,
+    funasrUseItn: config.funasr_use_itn,
+    funasrChunkSize: config.funasr_chunk_size,
+  })
+}
+
 // Hotkey
 export async function updateHotkey(hotkey: string): Promise<void> {
   return invoke('update_hotkey', { hotkey })

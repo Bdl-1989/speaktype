@@ -1,28 +1,43 @@
 pub mod doubao;
+pub mod funasr;
 
 use anyhow::Result;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use doubao::DoubaoProvider;
+use funasr::FunasrProvider;
+
+pub const STT_PROVIDER_DOUBAO: &str = "doubao";
+pub const STT_PROVIDER_FUNASR_LOCAL: &str = "funasr_local";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SttConfig {
+    pub provider: String,
     pub app_id: String,
     pub access_token: String,
     pub language: Option<String>,
     pub smart_format: bool,
     pub sample_rate: u32,
+    pub funasr_ws_url: String,
+    pub funasr_mode: String,
+    pub funasr_use_itn: bool,
+    pub funasr_chunk_size: [i32; 3],
 }
 
 impl Default for SttConfig {
     fn default() -> Self {
         Self {
+            provider: STT_PROVIDER_DOUBAO.to_string(),
             app_id: String::new(),
             access_token: String::new(),
             language: None,
             smart_format: true,
             sample_rate: 16000,
+            funasr_ws_url: "ws://127.0.0.1:10096".to_string(),
+            funasr_mode: "2pass".to_string(),
+            funasr_use_itn: true,
+            funasr_chunk_size: [5, 10, 5],
         }
     }
 }
@@ -51,9 +66,12 @@ pub trait SttProvider: Send + Sync {
     fn name(&self) -> &str;
 }
 
-pub fn create_provider(client: Option<reqwest::Client>) -> Box<dyn SttProvider> {
-    match client {
-        Some(c) => Box::new(DoubaoProvider::with_client(c)),
-        None => Box::new(DoubaoProvider::new()),
+pub fn create_provider(provider: &str, client: Option<reqwest::Client>) -> Box<dyn SttProvider> {
+    match provider {
+        STT_PROVIDER_FUNASR_LOCAL => Box::new(FunasrProvider::new()),
+        _ => match client {
+            Some(c) => Box::new(DoubaoProvider::with_client(c)),
+            None => Box::new(DoubaoProvider::new()),
+        },
     }
 }

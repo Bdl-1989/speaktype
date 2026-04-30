@@ -8,11 +8,21 @@ use tauri_plugin_store::StoreExt;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
+    #[serde(default = "default_stt_provider")]
+    pub stt_provider: String,
     #[serde(default)]
     pub stt_app_id: String,
     #[serde(default, alias = "stt_api_key")]
     pub stt_access_token: String,
     pub stt_language: String,
+    #[serde(default = "default_funasr_ws_url")]
+    pub funasr_ws_url: String,
+    #[serde(default = "default_funasr_mode")]
+    pub funasr_mode: String,
+    #[serde(default = "default_funasr_use_itn")]
+    pub funasr_use_itn: bool,
+    #[serde(default = "default_funasr_chunk_size")]
+    pub funasr_chunk_size: [i32; 3],
     pub llm_api_key: String,
     pub llm_endpoint_id: String,
     pub polish_enabled: bool,
@@ -30,12 +40,37 @@ pub struct AppConfig {
     pub capsule_auto_hide: bool,
 }
 
+fn default_stt_provider() -> String {
+    "doubao".to_string()
+}
+
+fn default_funasr_ws_url() -> String {
+    "ws://127.0.0.1:10096".to_string()
+}
+
+fn default_funasr_mode() -> String {
+    "2pass".to_string()
+}
+
+fn default_funasr_use_itn() -> bool {
+    true
+}
+
+fn default_funasr_chunk_size() -> [i32; 3] {
+    [5, 10, 5]
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
+            stt_provider: default_stt_provider(),
             stt_app_id: String::new(),
             stt_access_token: String::new(),
             stt_language: "multi".to_string(),
+            funasr_ws_url: default_funasr_ws_url(),
+            funasr_mode: default_funasr_mode(),
+            funasr_use_itn: default_funasr_use_itn(),
+            funasr_chunk_size: default_funasr_chunk_size(),
             llm_api_key: String::new(),
             llm_endpoint_id: String::new(),
             polish_enabled: true,
@@ -277,5 +312,26 @@ impl DictionaryStore {
             Err(_) => return Vec::new(),
         };
         rows.filter_map(|r| r.ok()).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AppConfig;
+
+    #[test]
+    fn app_config_defaults_to_doubao_for_legacy_settings() {
+        let config: AppConfig = serde_json::from_value(serde_json::json!({
+            "stt_app_id": "app",
+            "stt_access_token": "token",
+            "stt_language": "multi"
+        }))
+        .unwrap();
+
+        assert_eq!(config.stt_provider, "doubao");
+        assert_eq!(config.funasr_ws_url, "ws://127.0.0.1:10096");
+        assert_eq!(config.funasr_mode, "2pass");
+        assert!(config.funasr_use_itn);
+        assert_eq!(config.funasr_chunk_size, [5, 10, 5]);
     }
 }

@@ -7,7 +7,7 @@ use tauri::Manager;
 use tokio::sync::Notify;
 
 use crate::app_detector;
-use crate::audio::{AudioCaptureHandle, AudioConfig};
+use crate::audio::{AudioCaptureHandle, AudioConfig, VadStats, MIN_EFFECTIVE_SPEECH_MS};
 use crate::llm::{self, LlmConfig, PolishRequest};
 use crate::output::{self, OutputMode};
 use crate::storage;
@@ -281,13 +281,16 @@ impl PipelineHandle {
             .unwrap_or_else(|e| e.into_inner()) = Some(dict_words);
 
         tracing::debug!(
-            "Pipeline using fixed STT provider, stt_app_id_len={}, stt_token_len={}, stt_lang={}",
+            "Pipeline using STT provider={}, stt_app_id_len={}, stt_token_len={}, stt_lang={}",
+            config_data.stt_provider,
             config_data.stt_app_id.len(),
             config_data.stt_access_token.len(),
             config_data.stt_language
         );
 
-        if config_data.stt_app_id.is_empty() || config_data.stt_access_token.is_empty() {
+        if config_data.stt_provider != stt::STT_PROVIDER_FUNASR_LOCAL
+            && (config_data.stt_app_id.is_empty() || config_data.stt_access_token.is_empty())
+        {
             let _ = self.app_handle.emit(
                 "pipeline:error",
                 "Doubao App ID or Access Token is not configured. Please set it in Settings → Speech Recognition.",
@@ -310,6 +313,7 @@ impl PipelineHandle {
 
         // P0-3: Pre-connect STT provider before spawning task
         let stt_config = SttConfig {
+            provider: config_data.stt_provider.clone(),
             app_id: config_data.stt_app_id.clone(),
             access_token: config_data.stt_access_token.clone(),
             language: if config_data.stt_language == "multi" {
@@ -319,9 +323,14 @@ impl PipelineHandle {
             },
             smart_format: true,
             sample_rate: 16000,
+            funasr_ws_url: config_data.funasr_ws_url.clone(),
+            funasr_mode: config_data.funasr_mode.clone(),
+            funasr_use_itn: config_data.funasr_use_itn,
+            funasr_chunk_size: config_data.funasr_chunk_size,
         };
 
-        let mut provider = stt::create_provider(Some(self.shared_client.clone()));
+        let mut provider =
+            stt::create_provider(&config_data.stt_provider, Some(self.shared_client.clone()));
         if let Err(e) = provider.connect(&stt_config).await {
             tracing::error!("STT connect failed: {}", e);
             let _ = self
@@ -497,13 +506,19 @@ impl PipelineHandle {
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = selected_text;
 
-        {
+        let mut stopped_audio_handle = {
             let mut handle = self.audio_handle.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(ref mut h) = *handle {
+            let mut stopped = handle.take();
+            if let Some(ref mut h) = stopped {
                 h.stop();
             }
-            *handle = None;
-        }
+            stopped
+        };
+
+        let initial_vad_stats = stopped_audio_handle
+            .as_ref()
+            .map(AudioCaptureHandle::vad_stats)
+            .unwrap_or_default();
 
         let preloaded_config = self
             .preloaded_config
@@ -532,6 +547,28 @@ impl PipelineHandle {
             .unwrap_or_else(|e| e.into_inner())
             .take();
 
+        if initial_vad_stats.effective_speech_ms < MIN_EFFECTIVE_SPEECH_MS {
+            tracing::info!(
+                "Skipping STT wait: effective speech {}ms < {}ms",
+                initial_vad_stats.effective_speech_ms,
+                MIN_EFFECTIVE_SPEECH_MS
+            );
+            let _ = self
+                .app_handle
+                .emit("pipeline:error", "No speech detected. Please try again.");
+            let total_elapsed = stop_start.elapsed();
+            self.emit_timing(
+                std::time::Duration::ZERO,
+                std::time::Duration::ZERO,
+                total_elapsed,
+                self.recording_duration_ms(),
+                initial_vad_stats,
+                std::time::Duration::ZERO,
+            );
+            self.set_state(PipelineState::Idle);
+            return Ok(());
+        }
+
         let llm_config = if config.polish_enabled
             && !config.llm_api_key.is_empty()
             && !config.llm_endpoint_id.is_empty()
@@ -552,6 +589,7 @@ impl PipelineHandle {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
+        let stt_finalize_start = std::time::Instant::now();
         tokio::select! {
             _ = stt_done.notified() => {
                 tracing::debug!("STT task completed");
@@ -563,8 +601,13 @@ impl PipelineHandle {
                 );
             }
         }
+        let stt_finalize_elapsed = stt_finalize_start.elapsed();
 
         let stt_elapsed = stop_start.elapsed();
+        let final_vad_stats = stopped_audio_handle
+            .take()
+            .map(|h| h.vad_stats())
+            .unwrap_or(initial_vad_stats);
 
         if self.abort_flag.load(Ordering::SeqCst) {
             tracing::info!("Pipeline aborted after STT wait, skipping LLM and output");
@@ -656,12 +699,7 @@ impl PipelineHandle {
         }
 
         let total_elapsed = stop_start.elapsed();
-        let duration_ms = self
-            .recording_start
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take()
-            .map(|start| start.elapsed().as_millis() as i64);
+        let duration_ms = self.recording_duration_ms();
 
         tracing::info!(
             "[Pipeline Timing] Total stop(): {}ms (STT: {}ms, LLM: {}ms, Output+Save: {}ms)",
@@ -674,14 +712,13 @@ impl PipelineHandle {
                 .saturating_sub(llm_elapsed.as_millis()),
         );
 
-        let _ = self.app_handle.emit(
-            "pipeline:timing",
-            serde_json::json!({
-                "stt_ms": stt_elapsed.as_millis() as u64,
-                "llm_ms": llm_elapsed.as_millis() as u64,
-                "total_ms": total_elapsed.as_millis() as u64,
-                "recording_ms": duration_ms,
-            }),
+        self.emit_timing(
+            stt_elapsed,
+            llm_elapsed,
+            total_elapsed,
+            duration_ms,
+            final_vad_stats,
+            stt_finalize_elapsed,
         );
 
         let now = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
@@ -706,6 +743,38 @@ impl PipelineHandle {
 
         self.set_state(PipelineState::Idle);
         Ok(())
+    }
+
+    fn recording_duration_ms(&self) -> Option<i64> {
+        self.recording_start
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+            .map(|start| start.elapsed().as_millis() as i64)
+    }
+
+    fn emit_timing(
+        &self,
+        stt_elapsed: std::time::Duration,
+        llm_elapsed: std::time::Duration,
+        total_elapsed: std::time::Duration,
+        recording_ms: Option<i64>,
+        vad_stats: VadStats,
+        stt_finalize_elapsed: std::time::Duration,
+    ) {
+        let _ = self.app_handle.emit(
+            "pipeline:timing",
+            serde_json::json!({
+                "stt_ms": stt_elapsed.as_millis() as u64,
+                "llm_ms": llm_elapsed.as_millis() as u64,
+                "total_ms": total_elapsed.as_millis() as u64,
+                "recording_ms": recording_ms,
+                "effective_speech_ms": vad_stats.effective_speech_ms,
+                "vad_dropped_ms": vad_stats.dropped_silence_ms,
+                "vad_sent_audio_ms": vad_stats.sent_audio_ms,
+                "stt_finalize_ms": stt_finalize_elapsed.as_millis() as u64,
+            }),
+        );
     }
 
     async fn output_text(

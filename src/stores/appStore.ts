@@ -4,6 +4,8 @@ export type PipelineState = 'idle' | 'recording' | 'transcribing' | 'polishing' 
 
 export type HotkeyMode = 'hold' | 'toggle'
 export type Theme = 'light' | 'dark' | 'system'
+export type SttProvider = 'doubao' | 'funasr_local'
+export type FunasrMode = 'online' | 'offline' | '2pass'
 
 export interface HistoryEntry {
   id: number
@@ -22,9 +24,14 @@ export interface DictionaryEntry {
 }
 
 export interface AppConfig {
+  stt_provider: SttProvider
   stt_app_id: string
   stt_access_token: string
   stt_language: string
+  funasr_ws_url: string
+  funasr_mode: FunasrMode
+  funasr_use_itn: boolean
+  funasr_chunk_size: [number, number, number]
   llm_api_key: string
   llm_endpoint_id: string
   polish_enabled: boolean
@@ -108,9 +115,14 @@ const isMac =
   typeof navigator !== 'undefined' && navigator.platform.toUpperCase().indexOf('MAC') >= 0
 
 const defaultConfig: AppConfig = {
+  stt_provider: 'doubao',
   stt_app_id: '',
   stt_access_token: '',
   stt_language: 'multi',
+  funasr_ws_url: 'ws://127.0.0.1:10096',
+  funasr_mode: '2pass',
+  funasr_use_itn: true,
+  funasr_chunk_size: [5, 10, 5],
   llm_api_key: '',
   llm_endpoint_id: '',
   polish_enabled: true,

@@ -26,7 +26,8 @@ const NEG_SEQUENCE: u8 = 0x2;
 const JSON_SERIALIZATION: u8 = 0x1;
 const NO_SERIALIZATION: u8 = 0x0;
 const GZIP_COMPRESSION: u8 = 0x1;
-const FINAL_RESPONSE_TIMEOUT_SECS: u64 = 6;
+const FINAL_RESPONSE_WITH_TEXT_TIMEOUT_MS: u64 = 1200;
+const FINAL_RESPONSE_EMPTY_TIMEOUT_MS: u64 = 3000;
 
 enum ParsedResponse {
     Partial(String),
@@ -92,6 +93,7 @@ impl DoubaoProvider {
             language: None,
             smart_format: true,
             sample_rate: 16000,
+            ..SttConfig::default()
         };
         let mut provider = Self::new();
         provider.connect(&config).await?;
@@ -383,14 +385,25 @@ impl SttProvider for DoubaoProvider {
                 self.final_sent = true;
             }
 
-            let hard_deadline = tokio::time::Instant::now()
-                + std::time::Duration::from_secs(FINAL_RESPONSE_TIMEOUT_SECS);
+            let now = tokio::time::Instant::now();
+            let mut hard_deadline = now
+                + std::time::Duration::from_millis(
+                    if self
+                        .final_text
+                        .as_deref()
+                        .is_some_and(|text| !text.trim().is_empty())
+                    {
+                        FINAL_RESPONSE_WITH_TEXT_TIMEOUT_MS
+                    } else {
+                        FINAL_RESPONSE_EMPTY_TIMEOUT_MS
+                    },
+                );
             let mut last_logged_text = self.final_text.clone().unwrap_or_default();
             let mut update_count = 0usize;
 
             tracing::debug!(
-                "Doubao final frame sent, draining WebSocket until explicit Final or close (timeout={}s)",
-                FINAL_RESPONSE_TIMEOUT_SECS
+                "Doubao final frame sent, draining WebSocket until explicit Final or close (timeout_ms={})",
+                hard_deadline.duration_since(now).as_millis()
             );
 
             loop {
@@ -399,7 +412,7 @@ impl SttProvider for DoubaoProvider {
 
                 tokio::select! {
                     _ = &mut timeout => {
-                        tracing::warn!("Doubao final wait hit hard timeout ({}s)", FINAL_RESPONSE_TIMEOUT_SECS);
+                        tracing::warn!("Doubao final wait hit hard timeout");
                         break;
                     }
                     message = ws.next() => {
@@ -422,6 +435,17 @@ impl SttProvider for DoubaoProvider {
                                             &text,
                                         );
                                         self.final_text = Some(merged);
+                                        let candidate_deadline = tokio::time::Instant::now()
+                                            + std::time::Duration::from_millis(
+                                                FINAL_RESPONSE_WITH_TEXT_TIMEOUT_MS,
+                                            );
+                                        if candidate_deadline < hard_deadline {
+                                            hard_deadline = candidate_deadline;
+                                        }
+                                        if hard_deadline <= tokio::time::Instant::now() {
+                                            tracing::debug!("Doubao final wait complete (candidate text timeout)");
+                                            break;
+                                        }
                                     }
                                     Some(ParsedResponse::Final(text)) => {
                                         if text != last_logged_text {
@@ -485,7 +509,8 @@ mod tests {
     #[test]
     fn keeps_longer_post_final_prefix_when_later_update_regresses() {
         let current = "OK，周末的时间啊，这个借助于这个开源项目，错了一个语音输入助手，这个助手呢？除了呃音转文以外，嗯，还能还";
-        let candidate = "OK，周末的时间啊，这个借助于这个开源项目，错了一个语音输入助手，这个助手呢？";
+        let candidate =
+            "OK，周末的时间啊，这个借助于这个开源项目，错了一个语音输入助手，这个助手呢？";
         assert_eq!(
             DoubaoProvider::merge_final_candidate(Some(current), candidate),
             current
@@ -499,6 +524,16 @@ mod tests {
         assert_eq!(
             DoubaoProvider::merge_final_candidate(Some(current), candidate),
             candidate
+        );
+    }
+
+    #[test]
+    fn keeps_existing_candidate_when_later_candidate_is_shorter() {
+        let current = "OpenTypeless now has streaming speech recognition and low-latency polishing";
+        let candidate = "OpenTypeless now has streaming speech recognition";
+        assert_eq!(
+            DoubaoProvider::merge_final_candidate(Some(current), candidate),
+            current
         );
     }
 }
