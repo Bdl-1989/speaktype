@@ -23,6 +23,7 @@ pub struct SttConfig {
     pub funasr_mode: String,
     pub funasr_use_itn: bool,
     pub funasr_chunk_size: [i32; 3],
+    pub hotwords: Vec<String>,
 }
 
 impl Default for SttConfig {
@@ -38,6 +39,7 @@ impl Default for SttConfig {
             funasr_mode: "2pass".to_string(),
             funasr_use_itn: true,
             funasr_chunk_size: [5, 10, 5],
+            hotwords: Vec::new(),
         }
     }
 }

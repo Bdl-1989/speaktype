@@ -2,6 +2,7 @@ use anyhow::Result;
 use async_trait::async_trait;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 use super::{SttConfig, SttProvider, TranscriptEvent};
@@ -10,6 +11,7 @@ type WsStream =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 const FINAL_RESPONSE_TIMEOUT_MS: u64 = 1500;
+const HOTWORD_WEIGHT: i32 = 20;
 
 #[derive(Debug, Clone, PartialEq)]
 enum FunasrEvent {
@@ -56,7 +58,7 @@ impl FunasrProvider {
     }
 
     fn build_init_message(config: &SttConfig) -> serde_json::Value {
-        json!({
+        let mut message = json!({
             "mode": config.funasr_mode,
             "wav_name": "opentypeless-session",
             "is_speaking": true,
@@ -64,7 +66,30 @@ impl FunasrProvider {
             "audio_fs": config.sample_rate,
             "chunk_size": config.funasr_chunk_size,
             "itn": config.funasr_use_itn,
-        })
+        });
+
+        if let Some(hotwords) = Self::build_hotwords_payload(&config.hotwords) {
+            message["hotwords"] = serde_json::Value::String(hotwords);
+        }
+
+        message
+    }
+
+    fn build_hotwords_payload(hotwords: &[String]) -> Option<String> {
+        let mut seen = BTreeSet::new();
+        let mut weighted = BTreeMap::new();
+
+        for word in hotwords.iter().map(|word| word.trim()).filter(|word| !word.is_empty()) {
+            if seen.insert(word.to_string()) {
+                weighted.insert(word.to_string(), HOTWORD_WEIGHT);
+            }
+        }
+
+        if weighted.is_empty() {
+            None
+        } else {
+            serde_json::to_string(&weighted).ok()
+        }
     }
 
     fn parse_server_message(text: &str) -> FunasrEvent {
@@ -256,6 +281,45 @@ mod tests {
         assert_eq!(value["audio_fs"], 16000);
         assert_eq!(value["chunk_size"][0], 5);
         assert_eq!(value["itn"], true);
+        assert!(value.get("hotwords").is_none());
+    }
+
+    #[test]
+    fn builds_init_message_with_hotwords() {
+        let config = SttConfig {
+            provider: "funasr_local".to_string(),
+            hotwords: vec!["OpenTypeless".to_string(), "Kubernetes".to_string()],
+            ..SttConfig::default()
+        };
+        let value = FunasrProvider::build_init_message(&config);
+        let hotwords = value["hotwords"].as_str().unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(hotwords).unwrap();
+
+        assert_eq!(parsed["OpenTypeless"], 20);
+        assert_eq!(parsed["Kubernetes"], 20);
+    }
+
+    #[test]
+    fn builds_init_message_filters_blank_and_duplicate_hotwords() {
+        let config = SttConfig {
+            provider: "funasr_local".to_string(),
+            hotwords: vec![
+                " OpenTypeless ".to_string(),
+                "".to_string(),
+                "OpenTypeless".to_string(),
+                "   ".to_string(),
+                "Kubernetes".to_string(),
+            ],
+            ..SttConfig::default()
+        };
+        let value = FunasrProvider::build_init_message(&config);
+        let hotwords = value["hotwords"].as_str().unwrap();
+        let parsed: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(hotwords).unwrap();
+
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed["OpenTypeless"], 20);
+        assert_eq!(parsed["Kubernetes"], 20);
     }
 
     #[test]

@@ -278,7 +278,7 @@ impl PipelineHandle {
         *self
             .preloaded_dictionary
             .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Some(dict_words);
+            .unwrap_or_else(|e| e.into_inner()) = Some(dict_words.clone());
 
         tracing::debug!(
             "Pipeline using STT provider={}, stt_app_id_len={}, stt_token_len={}, stt_lang={}",
@@ -327,6 +327,11 @@ impl PipelineHandle {
             funasr_mode: config_data.funasr_mode.clone(),
             funasr_use_itn: config_data.funasr_use_itn,
             funasr_chunk_size: config_data.funasr_chunk_size,
+            hotwords: if config_data.stt_provider == stt::STT_PROVIDER_FUNASR_LOCAL {
+                dict_words
+            } else {
+                Vec::new()
+            },
         };
 
         let mut provider =
