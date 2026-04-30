@@ -109,7 +109,9 @@ describe('LlmPane', () => {
   it('renders the simplified provider notice', () => {
     render(<LlmPane />)
     expect(screen.getByText('Stored locally')).toBeInTheDocument()
-    expect(screen.getByText('Doubao Streaming ASR 2.0 / FunASR Local + Doubao Ark')).toBeInTheDocument()
+    expect(
+      screen.getByText('Doubao Streaming ASR 2.0 / FunASR Local / FunASR Offline + Doubao Ark'),
+    ).toBeInTheDocument()
   })
 
   it('updates STT and LLM credentials', () => {
@@ -145,6 +147,14 @@ describe('LlmPane', () => {
     render(<LlmPane />)
     expect(screen.getByPlaceholderText('ws://127.0.0.1:10096')).toBeInTheDocument()
     expect(screen.getByText('FunASR Mode')).toBeInTheDocument()
+  })
+
+  it('hides mode selector for offline timestamp provider', () => {
+    mockAppStore.config.stt_provider = 'funasr_offline_timestamp'
+    render(<LlmPane />)
+    expect(screen.getByPlaceholderText('ws://127.0.0.1:10096')).toBeInTheDocument()
+    expect(screen.queryByText('FunASR Mode')).not.toBeInTheDocument()
+    expect(screen.getByText(/Offline timestamp mode buffers/)).toBeInTheDocument()
   })
 
   it('updates feature toggles', () => {

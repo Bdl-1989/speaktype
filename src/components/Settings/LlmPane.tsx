@@ -106,19 +106,25 @@ export function LlmPane() {
             />
           </FormField>
 
-          <FormField label="FunASR Mode">
-            <select
-              value={config.funasr_mode}
-              onChange={(e) => updateConfig({ funasr_mode: e.target.value as FunasrMode })}
-              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
-            >
-              {FUNASR_MODES.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </FormField>
+          {config.stt_provider === 'funasr_local' ? (
+            <FormField label="FunASR Mode">
+              <select
+                value={config.funasr_mode}
+                onChange={(e) => updateConfig({ funasr_mode: e.target.value as FunasrMode })}
+                className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+              >
+                {FUNASR_MODES.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+          ) : (
+            <p className="text-[11px] text-text-tertiary">
+              Offline timestamp mode buffers VAD-filtered audio and returns only the final result.
+            </p>
+          )}
 
           <Toggle
             checked={config.funasr_use_itn}

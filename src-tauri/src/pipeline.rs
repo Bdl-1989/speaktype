@@ -11,7 +11,7 @@ use crate::audio::{AudioCaptureHandle, AudioConfig, VadStats, MIN_EFFECTIVE_SPEE
 use crate::llm::{self, LlmConfig, PolishRequest};
 use crate::output::{self, OutputMode};
 use crate::storage;
-use crate::stt::{self, SttConfig, TranscriptEvent};
+use crate::stt::{self, SttConfig, SttInputMode, TranscriptEvent};
 
 // ─── Timing constants ───
 
@@ -289,6 +289,7 @@ impl PipelineHandle {
         );
 
         if config_data.stt_provider != stt::STT_PROVIDER_FUNASR_LOCAL
+            && config_data.stt_provider != stt::STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP
             && (config_data.stt_app_id.is_empty() || config_data.stt_access_token.is_empty())
         {
             let _ = self.app_handle.emit(
@@ -336,25 +337,28 @@ impl PipelineHandle {
 
         let mut provider =
             stt::create_provider(&config_data.stt_provider, Some(self.shared_client.clone()));
-        if let Err(e) = provider.connect(&stt_config).await {
-            tracing::error!("STT connect failed: {}", e);
-            let _ = self
-                .app_handle
-                .emit("pipeline:error", format!("STT connection failed: {e}"));
-            *self
-                .preloaded_config
-                .lock()
-                .unwrap_or_else(|e| e.into_inner()) = None;
-            *self
-                .preloaded_app_ctx
-                .lock()
-                .unwrap_or_else(|e| e.into_inner()) = None;
-            *self
-                .preloaded_dictionary
-                .lock()
-                .unwrap_or_else(|e| e.into_inner()) = None;
-            self.set_state(PipelineState::Idle);
-            return Ok(());
+        let stt_input_mode = provider.input_mode();
+        if stt_input_mode == SttInputMode::Streaming {
+            if let Err(e) = provider.connect(&stt_config).await {
+                tracing::error!("STT connect failed: {}", e);
+                let _ = self
+                    .app_handle
+                    .emit("pipeline:error", format!("STT connection failed: {e}"));
+                *self
+                    .preloaded_config
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner()) = None;
+                *self
+                    .preloaded_app_ctx
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner()) = None;
+                *self
+                    .preloaded_dictionary
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner()) = None;
+                self.set_state(PipelineState::Idle);
+                return Ok(());
+            }
         }
 
         // Start audio capture on dedicated thread
@@ -399,7 +403,8 @@ impl PipelineHandle {
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = None;
 
-        // STT streaming task — provider is already connected
+        // STT task. Streaming providers forward live audio; buffered providers only drain
+        // the capture channel so stop() can send the retained PCM in one request.
         let app_handle = self.app_handle.clone();
         let accumulated = self.accumulated_text.clone();
         let stt_done = self
@@ -408,64 +413,71 @@ impl PipelineHandle {
             .unwrap_or_else(|e| e.into_inner())
             .clone();
 
-        tokio::spawn(async move {
-            // Forward audio to STT and receive transcripts while recording
-            loop {
-                tokio::select! {
-                    chunk = audio_rx.recv() => {
-                        match chunk {
-                            Some(data) => {
-                                let _ = provider.send_audio(&data).await;
+        match stt_input_mode {
+            SttInputMode::Streaming => {
+                tokio::spawn(async move {
+                    loop {
+                        tokio::select! {
+                            chunk = audio_rx.recv() => {
+                                match chunk {
+                                    Some(data) => {
+                                        let _ = provider.send_audio(&data).await;
+                                    }
+                                    None => {
+                                        match provider.disconnect().await {
+                                            Ok(Some(text)) => {
+                                                let mut acc = accumulated.lock().unwrap_or_else(|e| e.into_inner());
+                                                acc.push_str(&text);
+                                                let current = acc.clone();
+                                                drop(acc);
+                                                let _ = app_handle.emit("stt:final", &current);
+                                            }
+                                            Ok(None) => {}
+                                            Err(e) => {
+                                                tracing::error!("STT disconnect error: {}", e);
+                                                let _ = app_handle.emit("pipeline:error", format!("STT error: {e}"));
+                                            }
+                                        }
+                                        break;
+                                    }
+                                }
                             }
-                            None => {
-                                // Audio channel closed — disconnect and capture final transcript
-                                match provider.disconnect().await {
-                                    Ok(Some(text)) => {
+                            transcript = provider.recv_transcript() => {
+                                match transcript {
+                                    Ok(Some(TranscriptEvent::Partial { text })) => {
+                                        let _ = app_handle.emit("stt:partial", &text);
+                                    }
+                                    Ok(Some(TranscriptEvent::Final { text, .. })) => {
                                         let mut acc = accumulated.lock().unwrap_or_else(|e| e.into_inner());
                                         acc.push_str(&text);
+                                        acc.push(' ');
                                         let current = acc.clone();
                                         drop(acc);
                                         let _ = app_handle.emit("stt:final", &current);
                                     }
-                                    Ok(None) => {}
-                                    Err(e) => {
-                                        tracing::error!("STT disconnect error: {}", e);
-                                        let _ = app_handle.emit("pipeline:error", format!("STT error: {e}"));
+                                    Ok(Some(TranscriptEvent::Error { message })) => {
+                                        tracing::error!("STT error: {}", message);
+                                        let _ = app_handle.emit("pipeline:error", format!("STT error: {message}"));
                                     }
+                                    Err(e) => {
+                                        tracing::error!("STT recv error: {}", e);
+                                        break;
+                                    }
+                                    _ => {}
                                 }
-                                break;
                             }
                         }
                     }
-                    transcript = provider.recv_transcript() => {
-                        match transcript {
-                            Ok(Some(TranscriptEvent::Partial { text })) => {
-                                let _ = app_handle.emit("stt:partial", &text);
-                            }
-                            Ok(Some(TranscriptEvent::Final { text, .. })) => {
-                                let mut acc = accumulated.lock().unwrap_or_else(|e| e.into_inner());
-                                acc.push_str(&text);
-                                acc.push(' ');
-                                let current = acc.clone();
-                                drop(acc);
-                                let _ = app_handle.emit("stt:final", &current);
-                            }
-                            Ok(Some(TranscriptEvent::Error { message })) => {
-                                tracing::error!("STT error: {}", message);
-                                let _ = app_handle.emit("pipeline:error", format!("STT error: {message}"));
-                            }
-                            Err(e) => {
-                                tracing::error!("STT recv error: {}", e);
-                                break;
-                            }
-                            _ => {}
-                        }
-                    }
-                }
+                    stt_done.notify_one();
+                });
             }
-            // Signal that STT processing is complete
-            stt_done.notify_one();
-        });
+            SttInputMode::Buffered => {
+                tokio::spawn(async move {
+                    while audio_rx.recv().await.is_some() {}
+                    stt_done.notify_one();
+                });
+            }
+        }
 
         Ok(())
     }
@@ -552,10 +564,35 @@ impl PipelineHandle {
             .unwrap_or_else(|e| e.into_inner())
             .take();
 
-        if initial_vad_stats.effective_speech_ms < MIN_EFFECTIVE_SPEECH_MS {
+        let stt_input_mode =
+            stt::create_provider(&config.stt_provider, Some(self.shared_client.clone()))
+                .input_mode();
+        let stt_done = self
+            .stt_done
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+
+        if stt_input_mode == SttInputMode::Buffered {
+            tokio::select! {
+                _ = stt_done.notified() => {
+                    tracing::debug!("Buffered audio drain completed");
+                }
+                _ = tokio::time::sleep(std::time::Duration::from_secs(5)) => {
+                    tracing::warn!("Timed out waiting for buffered audio drain");
+                }
+            }
+        }
+
+        let vad_stats_for_check = stopped_audio_handle
+            .as_ref()
+            .map(AudioCaptureHandle::vad_stats)
+            .unwrap_or(initial_vad_stats);
+
+        if vad_stats_for_check.effective_speech_ms < MIN_EFFECTIVE_SPEECH_MS {
             tracing::info!(
                 "Skipping STT wait: effective speech {}ms < {}ms",
-                initial_vad_stats.effective_speech_ms,
+                vad_stats_for_check.effective_speech_ms,
                 MIN_EFFECTIVE_SPEECH_MS
             );
             let _ = self
@@ -567,7 +604,7 @@ impl PipelineHandle {
                 std::time::Duration::ZERO,
                 total_elapsed,
                 self.recording_duration_ms(),
-                initial_vad_stats,
+                vad_stats_for_check,
                 std::time::Duration::ZERO,
             );
             self.set_state(PipelineState::Idle);
@@ -589,21 +626,77 @@ impl PipelineHandle {
             None
         };
 
-        let stt_done = self
-            .stt_done
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
         let stt_finalize_start = std::time::Instant::now();
-        tokio::select! {
-            _ = stt_done.notified() => {
-                tracing::debug!("STT task completed");
+        if stt_input_mode == SttInputMode::Streaming {
+            tokio::select! {
+                _ = stt_done.notified() => {
+                    tracing::debug!("STT task completed");
+                }
+                _ = tokio::time::sleep(std::time::Duration::from_secs(STT_FINALIZE_TIMEOUT_SECS)) => {
+                    tracing::warn!(
+                        "STT task timed out after {}s, using accumulated text so far",
+                        STT_FINALIZE_TIMEOUT_SECS
+                    );
+                }
             }
-            _ = tokio::time::sleep(std::time::Duration::from_secs(STT_FINALIZE_TIMEOUT_SECS)) => {
-                tracing::warn!(
-                    "STT task timed out after {}s, using accumulated text so far",
-                    STT_FINALIZE_TIMEOUT_SECS
-                );
+        } else {
+            let buffered_audio = stopped_audio_handle
+                .as_ref()
+                .map(AudioCaptureHandle::sent_audio_bytes)
+                .unwrap_or_default();
+            let stt_config = SttConfig {
+                provider: config.stt_provider.clone(),
+                app_id: config.stt_app_id.clone(),
+                access_token: config.stt_access_token.clone(),
+                language: if config.stt_language == "multi" {
+                    None
+                } else {
+                    Some(config.stt_language.clone())
+                },
+                smart_format: true,
+                sample_rate: 16000,
+                funasr_ws_url: config.funasr_ws_url.clone(),
+                funasr_mode: "offline".to_string(),
+                funasr_use_itn: config.funasr_use_itn,
+                funasr_chunk_size: config.funasr_chunk_size,
+                hotwords: Vec::new(),
+            };
+            let mut provider =
+                stt::create_provider(&config.stt_provider, Some(self.shared_client.clone()));
+            match provider.connect(&stt_config).await {
+                Ok(()) => {
+                    if let Err(e) = provider.send_audio(&buffered_audio).await {
+                        tracing::error!("Buffered STT send error: {}", e);
+                        let _ = self
+                            .app_handle
+                            .emit("pipeline:error", format!("STT error: {e}"));
+                    }
+                    match provider.disconnect().await {
+                        Ok(Some(text)) => {
+                            let mut acc = self
+                                .accumulated_text
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner());
+                            acc.push_str(&text);
+                            let current = acc.clone();
+                            drop(acc);
+                            let _ = self.app_handle.emit("stt:final", &current);
+                        }
+                        Ok(None) => {}
+                        Err(e) => {
+                            tracing::error!("Buffered STT disconnect error: {}", e);
+                            let _ = self
+                                .app_handle
+                                .emit("pipeline:error", format!("STT error: {e}"));
+                        }
+                    }
+                }
+                Err(e) => {
+                    tracing::error!("Buffered STT connect failed: {}", e);
+                    let _ = self
+                        .app_handle
+                        .emit("pipeline:error", format!("STT connection failed: {e}"));
+                }
             }
         }
         let stt_finalize_elapsed = stt_finalize_start.elapsed();

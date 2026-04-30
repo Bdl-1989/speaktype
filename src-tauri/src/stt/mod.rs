@@ -6,10 +6,11 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use doubao::DoubaoProvider;
-use funasr::FunasrProvider;
+use funasr::{FunasrOfflineTimestampProvider, FunasrProvider};
 
 pub const STT_PROVIDER_DOUBAO: &str = "doubao";
 pub const STT_PROVIDER_FUNASR_LOCAL: &str = "funasr_local";
+pub const STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP: &str = "funasr_offline_timestamp";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SttConfig {
@@ -53,8 +54,17 @@ pub enum TranscriptEvent {
     Error { message: String },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SttInputMode {
+    Streaming,
+    Buffered,
+}
+
 #[async_trait]
 pub trait SttProvider: Send + Sync {
+    fn input_mode(&self) -> SttInputMode {
+        SttInputMode::Streaming
+    }
     async fn connect(&mut self, config: &SttConfig) -> Result<()>;
     async fn send_audio(&mut self, chunk: &[u8]) -> Result<()>;
     async fn recv_transcript(&mut self) -> Result<Option<TranscriptEvent>>;
@@ -71,9 +81,38 @@ pub trait SttProvider: Send + Sync {
 pub fn create_provider(provider: &str, client: Option<reqwest::Client>) -> Box<dyn SttProvider> {
     match provider {
         STT_PROVIDER_FUNASR_LOCAL => Box::new(FunasrProvider::new()),
+        STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP => Box::new(FunasrOfflineTimestampProvider::new()),
         _ => match client {
             Some(c) => Box::new(DoubaoProvider::with_client(c)),
             None => Box::new(DoubaoProvider::new()),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        create_provider, SttInputMode, STT_PROVIDER_DOUBAO, STT_PROVIDER_FUNASR_LOCAL,
+        STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP,
+    };
+
+    #[test]
+    fn creates_streaming_providers_by_default() {
+        assert_eq!(
+            create_provider(STT_PROVIDER_DOUBAO, None).input_mode(),
+            SttInputMode::Streaming
+        );
+        assert_eq!(
+            create_provider(STT_PROVIDER_FUNASR_LOCAL, None).input_mode(),
+            SttInputMode::Streaming
+        );
+    }
+
+    #[test]
+    fn creates_buffered_offline_timestamp_provider() {
+        assert_eq!(
+            create_provider(STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP, None).input_mode(),
+            SttInputMode::Buffered
+        );
     }
 }

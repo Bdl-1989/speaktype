@@ -160,11 +160,20 @@ async fn test_stt_connection(
     funasr_use_itn: Option<bool>,
     funasr_chunk_size: Option<[i32; 3]>,
 ) -> Result<bool, String> {
-    if provider == stt::STT_PROVIDER_FUNASR_LOCAL {
+    if provider == stt::STT_PROVIDER_FUNASR_LOCAL
+        || provider == stt::STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP
+    {
         let ws_url = funasr_ws_url.unwrap_or_else(|| "ws://127.0.0.1:10096".to_string());
         let mode = funasr_mode.unwrap_or_else(|| "2pass".to_string());
         let use_itn = funasr_use_itn.unwrap_or(true);
         let chunk_size = funasr_chunk_size.unwrap_or([5, 10, 5]);
+        if provider == stt::STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP {
+            return Ok(
+                stt::funasr::FunasrOfflineTimestampProvider::probe(&ws_url, use_itn)
+                    .await
+                    .is_ok(),
+            );
+        }
         return Ok(
             stt::funasr::FunasrProvider::probe(&ws_url, &mode, use_itn, chunk_size)
                 .await
@@ -274,12 +283,20 @@ async fn bench_stt_connection(
     funasr_use_itn: Option<bool>,
     funasr_chunk_size: Option<[i32; 3]>,
 ) -> Result<u32, String> {
-    if provider == stt::STT_PROVIDER_FUNASR_LOCAL {
+    if provider == stt::STT_PROVIDER_FUNASR_LOCAL
+        || provider == stt::STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP
+    {
         let ws_url = funasr_ws_url.unwrap_or_else(|| "ws://127.0.0.1:10096".to_string());
         let mode = funasr_mode.unwrap_or_else(|| "2pass".to_string());
         let use_itn = funasr_use_itn.unwrap_or(true);
         let chunk_size = funasr_chunk_size.unwrap_or([5, 10, 5]);
         let t0 = std::time::Instant::now();
+        if provider == stt::STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP {
+            stt::funasr::FunasrOfflineTimestampProvider::probe(&ws_url, use_itn)
+                .await
+                .map_err(|e| e.to_string())?;
+            return Ok(t0.elapsed().as_millis() as u32);
+        }
         stt::funasr::FunasrProvider::probe(&ws_url, &mode, use_itn, chunk_size)
             .await
             .map_err(|e| e.to_string())?;
@@ -597,9 +614,9 @@ fn hotkey_still_pressed(hotkey: &str) -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1,
         VK_F10, VK_F11, VK_F12, VK_F2, VK_F3, VK_F4, VK_F5, VK_F6, VK_F7, VK_F8, VK_F9, VK_HOME,
-        VK_INSERT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB,
-        VK_UP, VK_LEFT, VK_RIGHT, VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6,
-        VK_OEM_7, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS,
+        VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4,
+        VK_OEM_5, VK_OEM_6, VK_OEM_7, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS,
+        VK_PRIOR, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
     };
 
     fn key_down(vk: i32) -> bool {
@@ -612,9 +629,9 @@ fn hotkey_still_pressed(hotkey: &str) -> bool {
             "alt" => return Some(key_down(VK_MENU as i32)),
             "ctrl" | "control" => return Some(key_down(VK_CONTROL as i32)),
             "shift" => return Some(key_down(VK_SHIFT as i32)),
-            "meta" | "super" | "win" | "cmd" => return Some(
-                key_down(VK_LWIN as i32) || key_down(VK_RWIN as i32)
-            ),
+            "meta" | "super" | "win" | "cmd" => {
+                return Some(key_down(VK_LWIN as i32) || key_down(VK_RWIN as i32))
+            }
             "space" => VK_SPACE,
             "tab" => VK_TAB,
             "enter" | "return" => 0x0D,
@@ -699,7 +716,9 @@ fn hotkey_still_pressed(hotkey: &str) -> bool {
         return false;
     }
 
-    parts.into_iter().all(|part| token_down(part).unwrap_or(false))
+    parts
+        .into_iter()
+        .all(|part| token_down(part).unwrap_or(false))
 }
 
 #[cfg(target_os = "windows")]

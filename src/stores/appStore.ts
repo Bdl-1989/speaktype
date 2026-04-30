@@ -4,7 +4,7 @@ export type PipelineState = 'idle' | 'recording' | 'transcribing' | 'polishing' 
 
 export type HotkeyMode = 'hold' | 'toggle'
 export type Theme = 'light' | 'dark' | 'system'
-export type SttProvider = 'doubao' | 'funasr_local'
+export type SttProvider = 'doubao' | 'funasr_local' | 'funasr_offline_timestamp'
 export type FunasrMode = 'online' | 'offline' | '2pass'
 
 export interface HistoryEntry {

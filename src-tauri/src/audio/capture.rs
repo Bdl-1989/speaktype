@@ -173,6 +173,7 @@ pub struct AudioCaptureHandle {
     volume: Arc<Mutex<f32>>,
     state: Arc<Mutex<CaptureState>>,
     vad_stats: Arc<Mutex<VadStats>>,
+    sent_audio: Arc<Mutex<Vec<u8>>>,
 }
 
 impl AudioCaptureHandle {
@@ -183,10 +184,12 @@ impl AudioCaptureHandle {
         let volume = Arc::new(Mutex::new(0.0f32));
         let state = Arc::new(Mutex::new(CaptureState::Recording));
         let vad_stats = Arc::new(Mutex::new(VadStats::default()));
+        let sent_audio = Arc::new(Mutex::new(Vec::new()));
 
         let vol_clone = volume.clone();
         let state_clone = state.clone();
         let stats_clone = vad_stats.clone();
+        let sent_audio_clone = sent_audio.clone();
 
         // Audio capture must run on a dedicated OS thread because cpal::Stream is !Send
         std::thread::spawn(move || {
@@ -197,6 +200,7 @@ impl AudioCaptureHandle {
                 vol_clone,
                 state_clone,
                 stats_clone,
+                sent_audio_clone,
             ) {
                 tracing::error!("Audio capture thread error: {}", e);
             }
@@ -208,6 +212,7 @@ impl AudioCaptureHandle {
                 volume,
                 state,
                 vad_stats,
+                sent_audio,
             },
             audio_rx,
         ))
@@ -230,6 +235,13 @@ impl AudioCaptureHandle {
 
     pub fn vad_stats(&self) -> VadStats {
         *self.vad_stats.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn sent_audio_bytes(&self) -> Vec<u8> {
+        self.sent_audio
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 }
 
@@ -274,6 +286,7 @@ fn run_capture(
     volume: Arc<Mutex<f32>>,
     state: Arc<Mutex<CaptureState>>,
     vad_stats: Arc<Mutex<VadStats>>,
+    sent_audio: Arc<Mutex<Vec<u8>>>,
 ) -> Result<()> {
     let host = cpal::default_host();
     let device = host
@@ -307,6 +320,7 @@ fn run_capture(
     let callback_buffer = buffer.clone();
     let callback_sender = sender.clone();
     let callback_vad_stats = vad_stats.clone();
+    let callback_sent_audio = sent_audio.clone();
     let vad_gate = Arc::new(Mutex::new(VadGate::new(config.chunk_duration_ms)));
     let callback_vad_gate = vad_gate.clone();
 
@@ -355,6 +369,9 @@ fn run_capture(
                 }
                 drop(gate);
                 for output in output_chunks {
+                    if let Ok(mut sent) = callback_sent_audio.lock() {
+                        sent.extend_from_slice(&output);
+                    }
                     let _ = callback_sender.try_send(output);
                 }
             }
@@ -404,6 +421,10 @@ fn run_capture(
         );
         let mut gate = vad_gate.lock().unwrap_or_else(|e| e.into_inner());
         for output in gate.process_chunk(bytes, rms) {
+            sent_audio
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .extend_from_slice(&output);
             let _ = sender.blocking_send(output);
         }
     }
@@ -411,6 +432,10 @@ fn run_capture(
     {
         let mut gate = vad_gate.lock().unwrap_or_else(|e| e.into_inner());
         for output in gate.finish() {
+            sent_audio
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .extend_from_slice(&output);
             let _ = sender.blocking_send(output);
         }
         *vad_stats.lock().unwrap_or_else(|e| e.into_inner()) = gate.stats();
