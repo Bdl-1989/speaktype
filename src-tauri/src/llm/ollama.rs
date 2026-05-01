@@ -5,6 +5,8 @@ use reqwest::Client;
 
 use super::{prompt, ChunkCallback, LlmConfig, LlmProvider, PolishRequest, PolishResponse};
 
+const OLLAMA_REQUEST_TIMEOUT_SECS: u64 = 180;
+
 pub struct OllamaProvider {
     client: Client,
 }
@@ -100,7 +102,7 @@ impl LlmProvider for OllamaProvider {
             .post(format!("{base_url}/api/chat"))
             .header("Content-Type", "application/json")
             .json(&body)
-            .timeout(std::time::Duration::from_secs(60))
+            .timeout(std::time::Duration::from_secs(OLLAMA_REQUEST_TIMEOUT_SECS))
             .send()
             .await?;
 
@@ -131,7 +133,18 @@ impl LlmProvider for OllamaProvider {
             let mut done = false;
 
             while let Some(chunk) = stream.next().await {
-                let chunk = chunk?;
+                let chunk = chunk.map_err(|e| {
+                    if e.is_timeout() {
+                        anyhow::anyhow!(
+                            "Ollama stream timed out after {}s while waiting for model output",
+                            OLLAMA_REQUEST_TIMEOUT_SECS
+                        )
+                    } else if e.is_decode() {
+                        anyhow::anyhow!("Ollama stream decode failed: {e}")
+                    } else {
+                        anyhow::anyhow!("Ollama stream failed: {e}")
+                    }
+                })?;
                 buffer.push_str(&String::from_utf8_lossy(&chunk));
 
                 while let Some(line_end) = buffer.find('\n') {
@@ -158,7 +171,18 @@ impl LlmProvider for OllamaProvider {
                 polished_text: full_text,
             })
         } else {
-            let value: serde_json::Value = response.json().await?;
+            let value: serde_json::Value = response.json().await.map_err(|e| {
+                if e.is_timeout() {
+                    anyhow::anyhow!(
+                        "Ollama response timed out after {}s while waiting for model output",
+                        OLLAMA_REQUEST_TIMEOUT_SECS
+                    )
+                } else if e.is_decode() {
+                    anyhow::anyhow!("Ollama response decode failed: {e}")
+                } else {
+                    anyhow::anyhow!("Ollama response failed: {e}")
+                }
+            })?;
             let text = Self::extract_content(&value).unwrap_or("").to_string();
 
             if text.is_empty() {
