@@ -243,6 +243,12 @@ still transcribes complete segments. The streaming provider uses FireRedStreamVA
 to split live PCM into speech segments, runs AED when each segment ends, then
 returns a final transcript for that segment.
 
+Use the streaming provider when you care about stop latency. The wrapper should
+not wait for `{ "type": "end" }` before running ASR on the whole recording. It
+should run Stream VAD on incoming PCM chunks and return one `final` event each
+time VAD detects a speech end. When recording stops, it only flushes the last
+unfinished segment.
+
 The WebSocket wrapper contract is:
 
 - Path: `ws://127.0.0.1:50002/ws/asr`
@@ -290,6 +296,43 @@ In OpenTypeless settings:
 Keep using `$env:FIREREDASR2S_USE_GPU = "true"` before starting the wrapper if
 CUDA is available.
 
+Start the streaming wrapper on port `50002`:
+
+```powershell
+.\.venv310\Scripts\Activate.ps1
+$env:FIREREDASR2S_USE_GPU = "true"
+uvicorn opentypeless_api:app --host 0.0.0.0 --port 50002
+```
+
+Optional latency/quality knobs:
+
+```powershell
+# Fastest default. Increase to 3 only if accuracy is not acceptable.
+$env:FIREREDASR2S_BEAM_SIZE = "1"
+
+# Optional. Try only after GPU mode is stable; disable if you see CUDA/NaN errors.
+$env:FIREREDASR2S_USE_HALF = "true"
+
+# Defaults to 200ms silence before a segment is flushed.
+$env:FIREREDASR2S_VAD_MIN_SILENCE_FRAME = "20"
+
+# Override model paths if you do not start uvicorn from the repo root.
+$env:FIREREDASR2S_AED_MODEL_DIR = "D:\Projects\ARCHIVE\FireRedASR2S\pretrained_models\FireRedASR2-AED"
+$env:FIREREDASR2S_STREAM_VAD_MODEL_DIR = "D:\Projects\ARCHIVE\FireRedASR2S\pretrained_models\FireRedVAD\Stream-VAD"
+```
+
+Expected streaming logs look like this:
+
+```text
+[OpenTypeless] streaming vad speech_end frame=...
+[OpenTypeless] streaming segment idx=1, reason=vad_speech_end, samples=..., vad_ms=..., asr_ms=..., segment_ms=..., total_ms=..., device=gpu, beam_size=1, use_half=False
+```
+
+If you only see one `streaming segment` log after stopping recording, the VAD did
+not cut the audio during recording. Check that `pretrained_models\FireRedVAD\Stream-VAD`
+exists and that the wrapper file contains the `/ws/asr` implementation using
+`FireRedStreamVad.detect_chunk()`.
+
 If uvicorn logs this:
 
 ```text
@@ -307,10 +350,9 @@ async def ws_asr(websocket: WebSocket):
     await websocket.accept()
 ```
 
-A minimal `/ws/asr` endpoint can first buffer all binary PCM chunks and run AED
-only after receiving `{ "type": "end" }`. That proves the OpenTypeless
-WebSocket provider contract works. Add FireRedStreamVAD segment flushing after
-that if you want mid-recording final results.
+A buffered `/ws/asr` endpoint that only runs AED after `{ "type": "end" }` proves
+the WebSocket contract, but it is not the optimized streaming path. For lower
+stop latency, use the segmented Stream VAD implementation described above.
 
 ## Expected Runtime Behavior
 
