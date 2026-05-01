@@ -625,17 +625,28 @@ impl PipelineHandle {
             return Ok(());
         }
 
-        let llm_config = if config.polish_enabled
-            && !config.llm_api_key.is_empty()
-            && !config.llm_endpoint_id.is_empty()
-        {
-            Some(LlmConfig {
-                api_key: config.llm_api_key.clone(),
-                model: config.llm_endpoint_id.clone(),
-                base_url: "https://ark.cn-beijing.volces.com/api/v3".to_string(),
-                max_tokens: 4096,
-                temperature: 0.3,
-            })
+        let llm_config = if config.polish_enabled {
+            match config.llm_provider.as_str() {
+                llm::LLM_PROVIDER_OLLAMA if !config.ollama_model.is_empty() => Some(LlmConfig {
+                    api_key: String::new(),
+                    model: config.ollama_model.clone(),
+                    base_url: config.ollama_base_url.clone(),
+                    max_tokens: 4096,
+                    temperature: 0.3,
+                }),
+                llm::LLM_PROVIDER_DOUBAO_ARK
+                    if !config.llm_api_key.is_empty() && !config.llm_endpoint_id.is_empty() =>
+                {
+                    Some(LlmConfig {
+                        api_key: config.llm_api_key.clone(),
+                        model: config.llm_endpoint_id.clone(),
+                        base_url: "https://ark.cn-beijing.volces.com/api/v3".to_string(),
+                        max_tokens: 4096,
+                        temperature: 0.3,
+                    })
+                }
+                _ => None,
+            }
         } else {
             None
         };
@@ -760,7 +771,8 @@ impl PipelineHandle {
             if let Some(llm_config) = &llm_config {
                 self.set_state(PipelineState::Polishing);
                 let llm_start = std::time::Instant::now();
-                let provider = llm::create_provider("doubao-ark", Some(self.shared_client.clone()));
+                let provider =
+                    llm::create_provider(&config.llm_provider, Some(self.shared_client.clone()));
                 let app_handle = self.app_handle.clone();
                 let on_chunk: llm::ChunkCallback = Box::new(move |chunk: &str| {
                     let _ = app_handle.emit("llm:chunk", chunk);
@@ -944,7 +956,11 @@ impl PipelineHandle {
 
         // Pre-warm LLM endpoint if polish is enabled
         if config.polish_enabled {
-            let llm_url = "https://ark.cn-beijing.volces.com/api/v3".to_string();
+            let llm_url = if config.llm_provider == llm::LLM_PROVIDER_OLLAMA {
+                config.ollama_base_url.clone()
+            } else {
+                "https://ark.cn-beijing.volces.com/api/v3".to_string()
+            };
             tracing::debug!("Pre-warming LLM connection to {}", llm_url);
             let _ = self
                 .shared_client

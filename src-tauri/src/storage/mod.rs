@@ -43,8 +43,14 @@ pub struct AppConfig {
     pub fireredasr2s_streaming_ws_url: String,
     #[serde(default = "default_fireredasr2s_streaming_model")]
     pub fireredasr2s_streaming_model: String,
+    #[serde(default = "default_llm_provider")]
+    pub llm_provider: String,
     pub llm_api_key: String,
     pub llm_endpoint_id: String,
+    #[serde(default = "default_ollama_base_url")]
+    pub ollama_base_url: String,
+    #[serde(default = "default_ollama_model")]
+    pub ollama_model: String,
     pub polish_enabled: bool,
     pub translate_enabled: bool,
     pub target_lang: String,
@@ -120,6 +126,18 @@ fn default_fireredasr2s_streaming_model() -> String {
     "aed".to_string()
 }
 
+fn default_llm_provider() -> String {
+    crate::llm::LLM_PROVIDER_DOUBAO_ARK.to_string()
+}
+
+fn default_ollama_base_url() -> String {
+    "http://127.0.0.1:11434".to_string()
+}
+
+fn default_ollama_model() -> String {
+    "gemma4:e4b".to_string()
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -141,8 +159,11 @@ impl Default for AppConfig {
             fireredasr2s_return_timestamp: default_fireredasr2s_return_timestamp(),
             fireredasr2s_streaming_ws_url: default_fireredasr2s_streaming_ws_url(),
             fireredasr2s_streaming_model: default_fireredasr2s_streaming_model(),
+            llm_provider: default_llm_provider(),
             llm_api_key: String::new(),
             llm_endpoint_id: String::new(),
+            ollama_base_url: default_ollama_base_url(),
+            ollama_model: default_ollama_model(),
             polish_enabled: true,
             translate_enabled: false,
             target_lang: "en".to_string(),
@@ -428,5 +449,8 @@ mod tests {
             "ws://127.0.0.1:50002/ws/asr"
         );
         assert_eq!(config.fireredasr2s_streaming_model, "aed");
+        assert_eq!(config.llm_provider, "doubao_ark");
+        assert_eq!(config.ollama_base_url, "http://127.0.0.1:11434");
+        assert_eq!(config.ollama_model, "gemma4:e4b");
     }
 }

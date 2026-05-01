@@ -1,3 +1,4 @@
+pub mod ollama;
 pub mod openai;
 pub mod prompt;
 
@@ -66,12 +67,21 @@ pub trait LlmProvider: Send + Sync {
     fn name(&self) -> &str;
 }
 
+pub const LLM_PROVIDER_DOUBAO_ARK: &str = "doubao_ark";
+pub const LLM_PROVIDER_OLLAMA: &str = "ollama";
+
 pub fn create_provider(
-    _provider_name: &str,
+    provider_name: &str,
     client: Option<reqwest::Client>,
 ) -> Box<dyn LlmProvider> {
-    match client {
-        Some(c) => Box::new(openai::OpenAiProvider::with_client(c)),
-        None => Box::new(openai::OpenAiProvider::new()),
+    match provider_name {
+        LLM_PROVIDER_OLLAMA => match client {
+            Some(c) => Box::new(ollama::OllamaProvider::with_client(c)),
+            None => Box::new(ollama::OllamaProvider::new()),
+        },
+        _ => match client {
+            Some(c) => Box::new(openai::OpenAiProvider::with_client(c)),
+            None => Box::new(openai::OpenAiProvider::new()),
+        },
     }
 }

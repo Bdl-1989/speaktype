@@ -4,6 +4,7 @@ export type PipelineState = 'idle' | 'recording' | 'transcribing' | 'polishing' 
 
 export type HotkeyMode = 'hold' | 'toggle'
 export type Theme = 'light' | 'dark' | 'system'
+export type LlmProvider = 'doubao_ark' | 'ollama'
 export type SttProvider =
   | 'doubao'
   | 'funasr_local'
@@ -49,8 +50,11 @@ export interface AppConfig {
   fireredasr2s_return_timestamp: boolean
   fireredasr2s_streaming_ws_url: string
   fireredasr2s_streaming_model: string
+  llm_provider: LlmProvider
   llm_api_key: string
   llm_endpoint_id: string
+  ollama_base_url: string
+  ollama_model: string
   polish_enabled: boolean
   translate_enabled: boolean
   target_lang: string
@@ -150,8 +154,11 @@ const defaultConfig: AppConfig = {
   fireredasr2s_return_timestamp: true,
   fireredasr2s_streaming_ws_url: 'ws://127.0.0.1:50002/ws/asr',
   fireredasr2s_streaming_model: 'aed',
+  llm_provider: 'doubao_ark',
   llm_api_key: '',
   llm_endpoint_id: '',
+  ollama_base_url: 'http://127.0.0.1:11434',
+  ollama_model: 'gemma4:e4b',
   polish_enabled: true,
   translate_enabled: false,
   target_lang: 'en',

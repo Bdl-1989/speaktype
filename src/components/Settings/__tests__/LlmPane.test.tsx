@@ -54,8 +54,11 @@ const mockAppStore = {
     fireredasr2s_return_timestamp: true,
     fireredasr2s_streaming_ws_url: 'ws://127.0.0.1:50002/ws/asr',
     fireredasr2s_streaming_model: 'aed',
+    llm_provider: 'doubao_ark',
     llm_api_key: '',
     llm_endpoint_id: '',
+    ollama_base_url: 'http://127.0.0.1:11434',
+    ollama_model: 'gemma4:e4b',
     polish_enabled: true,
     translate_enabled: false,
     selected_text_enabled: false,
@@ -103,8 +106,11 @@ describe('LlmPane', () => {
       fireredasr2s_return_timestamp: true,
       fireredasr2s_streaming_ws_url: 'ws://127.0.0.1:50002/ws/asr',
       fireredasr2s_streaming_model: 'aed',
+      llm_provider: 'doubao_ark',
       llm_api_key: '',
       llm_endpoint_id: '',
+      ollama_base_url: 'http://127.0.0.1:11434',
+      ollama_model: 'gemma4:e4b',
       polish_enabled: true,
       translate_enabled: false,
       selected_text_enabled: false,
@@ -131,12 +137,12 @@ describe('LlmPane', () => {
     expect(screen.getByText('Stored locally')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Doubao Streaming ASR 2.0 / FunASR Local / FunASR Offline / SenseVoice Local / Whisper Local / FireRedASR2S Local / FireRedASR2S Streaming + Doubao Ark',
+        'Doubao Streaming ASR 2.0 / FunASR Local / FunASR Offline / SenseVoice Local / Whisper Local / FireRedASR2S Local / FireRedASR2S Streaming + Doubao Ark / Ollama Local',
       ),
     ).toBeInTheDocument()
   })
 
-  it('updates STT and LLM credentials', () => {
+  it('updates STT and Doubao LLM credentials', () => {
     render(<LlmPane />)
 
     fireEvent.change(screen.getByPlaceholderText('Enter Doubao App ID...'), {
@@ -156,6 +162,34 @@ describe('LlmPane', () => {
     expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ stt_access_token: 'token-123' })
     expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ llm_api_key: 'ark-123' })
     expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ llm_endpoint_id: 'ep-123' })
+  })
+
+  it('switches LLM provider', () => {
+    render(<LlmPane />)
+
+    fireEvent.change(screen.getAllByRole('combobox')[2], {
+      target: { value: 'ollama' },
+    })
+
+    expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ llm_provider: 'ollama' })
+  })
+
+  it('shows and updates Ollama fields when local provider is selected', () => {
+    mockAppStore.config.llm_provider = 'ollama'
+    render(<LlmPane />)
+
+    fireEvent.change(screen.getByPlaceholderText('http://127.0.0.1:11434'), {
+      target: { value: 'http://localhost:11434' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('gemma4:e4b'), {
+      target: { value: 'gemma4:26b' },
+    })
+
+    expect(screen.queryByPlaceholderText('Enter Ark API Key...')).not.toBeInTheDocument()
+    expect(mockAppStore.updateConfig).toHaveBeenCalledWith({
+      ollama_base_url: 'http://localhost:11434',
+    })
+    expect(mockAppStore.updateConfig).toHaveBeenCalledWith({ ollama_model: 'gemma4:26b' })
   })
 
   it('updates speech language', () => {

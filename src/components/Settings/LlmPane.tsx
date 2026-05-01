@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../../stores/appStore'
-import type { FunasrMode, SttProvider } from '../../stores/appStore'
+import type { FunasrMode, LlmProvider, SttProvider } from '../../stores/appStore'
 import {
   FUNASR_MODES,
   LANGUAGES,
+  LLM_PROVIDERS,
   LLM_PROVIDER_LABEL,
   STT_PROVIDERS,
   STT_PROVIDER_LABEL,
@@ -298,25 +299,65 @@ export function LlmPane() {
         )}
       </div>
 
-      <FormField label="Ark API Key">
-        <input
-          type="password"
-          value={config.llm_api_key}
-          onChange={(e) => updateConfig({ llm_api_key: e.target.value })}
-          placeholder="Enter Ark API Key..."
+      <FormField label="LLM Provider">
+        <select
+          value={config.llm_provider}
+          onChange={(e) => updateConfig({ llm_provider: e.target.value as LlmProvider })}
           className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
-        />
+        >
+          {LLM_PROVIDERS.map((p) => (
+            <option key={p.value} value={p.value}>
+              {p.label}
+            </option>
+          ))}
+        </select>
       </FormField>
 
-      <FormField label="Doubao Endpoint ID">
-        <input
-          type="text"
-          value={config.llm_endpoint_id}
-          onChange={(e) => updateConfig({ llm_endpoint_id: e.target.value })}
-          placeholder="Enter endpoint ID like ep-xxxx..."
-          className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
-        />
-      </FormField>
+      {config.llm_provider === 'ollama' ? (
+        <>
+          <FormField label="Ollama Base URL">
+            <input
+              type="text"
+              value={config.ollama_base_url}
+              onChange={(e) => updateConfig({ ollama_base_url: e.target.value })}
+              placeholder="http://127.0.0.1:11434"
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            />
+          </FormField>
+
+          <FormField label="Ollama Model">
+            <input
+              type="text"
+              value={config.ollama_model}
+              onChange={(e) => updateConfig({ ollama_model: e.target.value })}
+              placeholder="gemma4:e4b"
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            />
+          </FormField>
+        </>
+      ) : (
+        <>
+          <FormField label="Ark API Key">
+            <input
+              type="password"
+              value={config.llm_api_key}
+              onChange={(e) => updateConfig({ llm_api_key: e.target.value })}
+              placeholder="Enter Ark API Key..."
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            />
+          </FormField>
+
+          <FormField label="Doubao Endpoint ID">
+            <input
+              type="text"
+              value={config.llm_endpoint_id}
+              onChange={(e) => updateConfig({ llm_endpoint_id: e.target.value })}
+              placeholder="Enter endpoint ID like ep-xxxx..."
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            />
+          </FormField>
+        </>
+      )}
 
       <div className="space-y-3 pt-1">
         <Toggle
