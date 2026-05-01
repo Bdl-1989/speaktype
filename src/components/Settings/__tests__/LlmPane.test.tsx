@@ -49,6 +49,11 @@ const mockAppStore = {
     sensevoice_output_timestamp: true,
     whisper_api_url: 'http://127.0.0.1:8001/v1/audio/transcriptions',
     whisper_model: 'Systran/faster-whisper-large-v3-turbo',
+    fireredasr2s_api_url: 'http://127.0.0.1:50001/api/v1/asr',
+    fireredasr2s_model: 'aed',
+    fireredasr2s_return_timestamp: true,
+    fireredasr2s_streaming_ws_url: 'ws://127.0.0.1:50002/ws/asr',
+    fireredasr2s_streaming_model: 'aed',
     llm_api_key: '',
     llm_endpoint_id: '',
     polish_enabled: true,
@@ -93,6 +98,11 @@ describe('LlmPane', () => {
       sensevoice_output_timestamp: true,
       whisper_api_url: 'http://127.0.0.1:8001/v1/audio/transcriptions',
       whisper_model: 'Systran/faster-whisper-large-v3-turbo',
+      fireredasr2s_api_url: 'http://127.0.0.1:50001/api/v1/asr',
+      fireredasr2s_model: 'aed',
+      fireredasr2s_return_timestamp: true,
+      fireredasr2s_streaming_ws_url: 'ws://127.0.0.1:50002/ws/asr',
+      fireredasr2s_streaming_model: 'aed',
       llm_api_key: '',
       llm_endpoint_id: '',
       polish_enabled: true,
@@ -121,7 +131,7 @@ describe('LlmPane', () => {
     expect(screen.getByText('Stored locally')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Doubao Streaming ASR 2.0 / FunASR Local / FunASR Offline / SenseVoice Local / Whisper Local + Doubao Ark',
+        'Doubao Streaming ASR 2.0 / FunASR Local / FunASR Offline / SenseVoice Local / Whisper Local / FireRedASR2S Local / FireRedASR2S Streaming + Doubao Ark',
       ),
     ).toBeInTheDocument()
   })
@@ -188,6 +198,25 @@ describe('LlmPane', () => {
     expect(screen.getByText('Speech Language')).toBeInTheDocument()
     expect(screen.queryByText('FunASR Mode')).not.toBeInTheDocument()
     expect(screen.getByText(/Whisper buffers VAD-filtered audio/)).toBeInTheDocument()
+  })
+
+  it('shows FireRedASR2S fields when timestamp provider is selected', () => {
+    mockAppStore.config.stt_provider = 'fireredasr2s_local_timestamp'
+    render(<LlmPane />)
+    expect(screen.getByPlaceholderText('http://127.0.0.1:50001/api/v1/asr')).toBeInTheDocument()
+    expect(screen.getByText('FireRedASR2S Model')).toBeInTheDocument()
+    expect(screen.getByText('Speech Language')).toBeInTheDocument()
+    expect(screen.queryByText('FunASR Mode')).not.toBeInTheDocument()
+    expect(screen.getByText(/FireRedASR2S buffers VAD-filtered audio/)).toBeInTheDocument()
+  })
+
+  it('shows FireRedASR2S streaming fields when streaming provider is selected', () => {
+    mockAppStore.config.stt_provider = 'fireredasr2s_streaming'
+    render(<LlmPane />)
+    expect(screen.getByPlaceholderText('ws://127.0.0.1:50002/ws/asr')).toBeInTheDocument()
+    expect(screen.getByText('FireRedASR2S Model')).toBeInTheDocument()
+    expect(screen.queryByText('FunASR Mode')).not.toBeInTheDocument()
+    expect(screen.getByText(/Stream VAD to split speech/)).toBeInTheDocument()
   })
 
   it('updates feature toggles', () => {

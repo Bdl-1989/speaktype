@@ -34,6 +34,8 @@ export async function testSttConnection(config: AppConfig): Promise<boolean> {
     funasrChunkSize: config.funasr_chunk_size,
     sensevoiceApiUrl: config.sensevoice_api_url,
     whisperApiUrl: config.whisper_api_url,
+    fireredasr2sApiUrl: config.fireredasr2s_api_url,
+    fireredasr2sStreamingWsUrl: config.fireredasr2s_streaming_ws_url,
   })
 }
 
@@ -48,6 +50,8 @@ export async function benchSttConnection(config: AppConfig): Promise<number> {
     funasrChunkSize: config.funasr_chunk_size,
     sensevoiceApiUrl: config.sensevoice_api_url,
     whisperApiUrl: config.whisper_api_url,
+    fireredasr2sApiUrl: config.fireredasr2s_api_url,
+    fireredasr2sStreamingWsUrl: config.fireredasr2s_streaming_ws_url,
   })
 }
 

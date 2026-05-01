@@ -292,6 +292,8 @@ impl PipelineHandle {
             && config_data.stt_provider != stt::STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP
             && config_data.stt_provider != stt::STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP
             && config_data.stt_provider != stt::STT_PROVIDER_WHISPER_LOCAL
+            && config_data.stt_provider != stt::STT_PROVIDER_FIREREDASR2S_LOCAL_TIMESTAMP
+            && config_data.stt_provider != stt::STT_PROVIDER_FIREREDASR2S_STREAMING
             && (config_data.stt_app_id.is_empty() || config_data.stt_access_token.is_empty())
         {
             let _ = self.app_handle.emit(
@@ -335,6 +337,11 @@ impl PipelineHandle {
             sensevoice_output_timestamp: config_data.sensevoice_output_timestamp,
             whisper_api_url: config_data.whisper_api_url.clone(),
             whisper_model: config_data.whisper_model.clone(),
+            fireredasr2s_api_url: config_data.fireredasr2s_api_url.clone(),
+            fireredasr2s_model: config_data.fireredasr2s_model.clone(),
+            fireredasr2s_return_timestamp: config_data.fireredasr2s_return_timestamp,
+            fireredasr2s_streaming_ws_url: config_data.fireredasr2s_streaming_ws_url.clone(),
+            fireredasr2s_streaming_model: config_data.fireredasr2s_streaming_model.clone(),
             hotwords: if config_data.stt_provider == stt::STT_PROVIDER_FUNASR_LOCAL {
                 dict_words
             } else {
@@ -671,6 +678,11 @@ impl PipelineHandle {
                 sensevoice_output_timestamp: config.sensevoice_output_timestamp,
                 whisper_api_url: config.whisper_api_url.clone(),
                 whisper_model: config.whisper_model.clone(),
+                fireredasr2s_api_url: config.fireredasr2s_api_url.clone(),
+                fireredasr2s_model: config.fireredasr2s_model.clone(),
+                fireredasr2s_return_timestamp: config.fireredasr2s_return_timestamp,
+                fireredasr2s_streaming_ws_url: config.fireredasr2s_streaming_ws_url.clone(),
+                fireredasr2s_streaming_model: config.fireredasr2s_streaming_model.clone(),
                 hotwords: Vec::new(),
             };
             let mut provider =

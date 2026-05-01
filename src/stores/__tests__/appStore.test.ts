@@ -31,6 +31,11 @@ describe('appStore', () => {
       expect(config.polish_enabled).toBe(true)
       expect(config.close_to_tray).toBe(true)
       expect(config.auto_start).toBe(false)
+      expect(config.fireredasr2s_api_url).toBe('http://127.0.0.1:50001/api/v1/asr')
+      expect(config.fireredasr2s_model).toBe('aed')
+      expect(config.fireredasr2s_return_timestamp).toBe(true)
+      expect(config.fireredasr2s_streaming_ws_url).toBe('ws://127.0.0.1:50002/ws/asr')
+      expect(config.fireredasr2s_streaming_model).toBe('aed')
     })
 
     it('setConfig replaces entire config', () => {

@@ -172,6 +172,75 @@ export function LlmPane() {
             transcription API.
           </p>
         </>
+      ) : config.stt_provider === 'fireredasr2s_local_timestamp' ? (
+        <>
+          <FormField label="FireRedASR2S API URL">
+            <input
+              type="text"
+              value={config.fireredasr2s_api_url}
+              onChange={(e) => updateConfig({ fireredasr2s_api_url: e.target.value })}
+              placeholder="http://127.0.0.1:50001/api/v1/asr"
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            />
+          </FormField>
+
+          <FormField label="FireRedASR2S Model">
+            <select
+              value={config.fireredasr2s_model}
+              onChange={(e) => updateConfig({ fireredasr2s_model: e.target.value })}
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            >
+              <option value="aed">AED</option>
+              <option value="asr_system">ASR System</option>
+            </select>
+          </FormField>
+
+          <FormField label={t('settings.sttLanguage')}>
+            <select
+              value={config.stt_language}
+              onChange={(e) => updateConfig({ stt_language: e.target.value })}
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l.value} value={l.value}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </FormField>
+
+          <p className="text-[11px] text-text-tertiary">
+            FireRedASR2S buffers VAD-filtered audio and returns only the final result; timestamp
+            fields are logged.
+          </p>
+        </>
+      ) : config.stt_provider === 'fireredasr2s_streaming' ? (
+        <>
+          <FormField label="FireRedASR2S WebSocket URL">
+            <input
+              type="text"
+              value={config.fireredasr2s_streaming_ws_url}
+              onChange={(e) => updateConfig({ fireredasr2s_streaming_ws_url: e.target.value })}
+              placeholder="ws://127.0.0.1:50002/ws/asr"
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            />
+          </FormField>
+
+          <FormField label="FireRedASR2S Model">
+            <select
+              value={config.fireredasr2s_streaming_model}
+              onChange={(e) => updateConfig({ fireredasr2s_streaming_model: e.target.value })}
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            >
+              <option value="aed">AED</option>
+            </select>
+          </FormField>
+
+          <p className="text-[11px] text-text-tertiary">
+            FireRedASR2S Streaming uses Stream VAD to split speech and returns final results after
+            each segment. It is not token-by-token streaming.
+          </p>
+        </>
       ) : (
         <>
           <FormField label="FunASR WebSocket URL">

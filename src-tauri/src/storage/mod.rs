@@ -33,6 +33,16 @@ pub struct AppConfig {
     pub whisper_api_url: String,
     #[serde(default = "default_whisper_model")]
     pub whisper_model: String,
+    #[serde(default = "default_fireredasr2s_api_url")]
+    pub fireredasr2s_api_url: String,
+    #[serde(default = "default_fireredasr2s_model")]
+    pub fireredasr2s_model: String,
+    #[serde(default = "default_fireredasr2s_return_timestamp")]
+    pub fireredasr2s_return_timestamp: bool,
+    #[serde(default = "default_fireredasr2s_streaming_ws_url")]
+    pub fireredasr2s_streaming_ws_url: String,
+    #[serde(default = "default_fireredasr2s_streaming_model")]
+    pub fireredasr2s_streaming_model: String,
     pub llm_api_key: String,
     pub llm_endpoint_id: String,
     pub polish_enabled: bool,
@@ -90,6 +100,26 @@ fn default_whisper_model() -> String {
     "Systran/faster-whisper-large-v3-turbo".to_string()
 }
 
+fn default_fireredasr2s_api_url() -> String {
+    "http://127.0.0.1:50001/api/v1/asr".to_string()
+}
+
+fn default_fireredasr2s_model() -> String {
+    "aed".to_string()
+}
+
+fn default_fireredasr2s_return_timestamp() -> bool {
+    true
+}
+
+fn default_fireredasr2s_streaming_ws_url() -> String {
+    "ws://127.0.0.1:50002/ws/asr".to_string()
+}
+
+fn default_fireredasr2s_streaming_model() -> String {
+    "aed".to_string()
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -106,6 +136,11 @@ impl Default for AppConfig {
             sensevoice_output_timestamp: default_sensevoice_output_timestamp(),
             whisper_api_url: default_whisper_api_url(),
             whisper_model: default_whisper_model(),
+            fireredasr2s_api_url: default_fireredasr2s_api_url(),
+            fireredasr2s_model: default_fireredasr2s_model(),
+            fireredasr2s_return_timestamp: default_fireredasr2s_return_timestamp(),
+            fireredasr2s_streaming_ws_url: default_fireredasr2s_streaming_ws_url(),
+            fireredasr2s_streaming_model: default_fireredasr2s_streaming_model(),
             llm_api_key: String::new(),
             llm_endpoint_id: String::new(),
             polish_enabled: true,
@@ -382,5 +417,16 @@ mod tests {
             config.whisper_model,
             "Systran/faster-whisper-large-v3-turbo"
         );
+        assert_eq!(
+            config.fireredasr2s_api_url,
+            "http://127.0.0.1:50001/api/v1/asr"
+        );
+        assert_eq!(config.fireredasr2s_model, "aed");
+        assert!(config.fireredasr2s_return_timestamp);
+        assert_eq!(
+            config.fireredasr2s_streaming_ws_url,
+            "ws://127.0.0.1:50002/ws/asr"
+        );
+        assert_eq!(config.fireredasr2s_streaming_model, "aed");
     }
 }

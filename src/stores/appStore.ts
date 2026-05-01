@@ -10,6 +10,8 @@ export type SttProvider =
   | 'funasr_offline_timestamp'
   | 'sensevoice_local_timestamp'
   | 'whisper_local'
+  | 'fireredasr2s_local_timestamp'
+  | 'fireredasr2s_streaming'
 export type FunasrMode = 'online' | 'offline' | '2pass'
 
 export interface HistoryEntry {
@@ -42,6 +44,11 @@ export interface AppConfig {
   sensevoice_output_timestamp: boolean
   whisper_api_url: string
   whisper_model: string
+  fireredasr2s_api_url: string
+  fireredasr2s_model: string
+  fireredasr2s_return_timestamp: boolean
+  fireredasr2s_streaming_ws_url: string
+  fireredasr2s_streaming_model: string
   llm_api_key: string
   llm_endpoint_id: string
   polish_enabled: boolean
@@ -138,6 +145,11 @@ const defaultConfig: AppConfig = {
   sensevoice_output_timestamp: true,
   whisper_api_url: 'http://127.0.0.1:8001/v1/audio/transcriptions',
   whisper_model: 'Systran/faster-whisper-large-v3-turbo',
+  fireredasr2s_api_url: 'http://127.0.0.1:50001/api/v1/asr',
+  fireredasr2s_model: 'aed',
+  fireredasr2s_return_timestamp: true,
+  fireredasr2s_streaming_ws_url: 'ws://127.0.0.1:50002/ws/asr',
+  fireredasr2s_streaming_model: 'aed',
   llm_api_key: '',
   llm_endpoint_id: '',
   polish_enabled: true,

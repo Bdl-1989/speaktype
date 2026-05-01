@@ -1,4 +1,6 @@
 pub mod doubao;
+pub mod fireredasr2s;
+pub mod fireredasr2s_streaming;
 pub mod funasr;
 pub mod sensevoice;
 pub mod whisper;
@@ -8,6 +10,8 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use doubao::DoubaoProvider;
+use fireredasr2s::FireRedAsr2sProvider;
+use fireredasr2s_streaming::FireRedAsr2sStreamingProvider;
 use funasr::{FunasrOfflineTimestampProvider, FunasrProvider};
 use sensevoice::SenseVoiceProvider;
 use whisper::WhisperProvider;
@@ -17,6 +21,8 @@ pub const STT_PROVIDER_FUNASR_LOCAL: &str = "funasr_local";
 pub const STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP: &str = "funasr_offline_timestamp";
 pub const STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP: &str = "sensevoice_local_timestamp";
 pub const STT_PROVIDER_WHISPER_LOCAL: &str = "whisper_local";
+pub const STT_PROVIDER_FIREREDASR2S_LOCAL_TIMESTAMP: &str = "fireredasr2s_local_timestamp";
+pub const STT_PROVIDER_FIREREDASR2S_STREAMING: &str = "fireredasr2s_streaming";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SttConfig {
@@ -35,6 +41,11 @@ pub struct SttConfig {
     pub sensevoice_output_timestamp: bool,
     pub whisper_api_url: String,
     pub whisper_model: String,
+    pub fireredasr2s_api_url: String,
+    pub fireredasr2s_model: String,
+    pub fireredasr2s_return_timestamp: bool,
+    pub fireredasr2s_streaming_ws_url: String,
+    pub fireredasr2s_streaming_model: String,
     pub hotwords: Vec<String>,
 }
 
@@ -56,6 +67,11 @@ impl Default for SttConfig {
             sensevoice_output_timestamp: true,
             whisper_api_url: "http://127.0.0.1:8001/v1/audio/transcriptions".to_string(),
             whisper_model: "Systran/faster-whisper-large-v3-turbo".to_string(),
+            fireredasr2s_api_url: "http://127.0.0.1:50001/api/v1/asr".to_string(),
+            fireredasr2s_model: "aed".to_string(),
+            fireredasr2s_return_timestamp: true,
+            fireredasr2s_streaming_ws_url: "ws://127.0.0.1:50002/ws/asr".to_string(),
+            fireredasr2s_streaming_model: "aed".to_string(),
             hotwords: Vec::new(),
         }
     }
@@ -106,6 +122,11 @@ pub fn create_provider(provider: &str, client: Option<reqwest::Client>) -> Box<d
             let client = client.unwrap_or_else(reqwest::Client::new);
             Box::new(WhisperProvider::with_client(client))
         }
+        STT_PROVIDER_FIREREDASR2S_LOCAL_TIMESTAMP => {
+            let client = client.unwrap_or_else(reqwest::Client::new);
+            Box::new(FireRedAsr2sProvider::with_client(client))
+        }
+        STT_PROVIDER_FIREREDASR2S_STREAMING => Box::new(FireRedAsr2sStreamingProvider::new()),
         _ => match client {
             Some(c) => Box::new(DoubaoProvider::with_client(c)),
             None => Box::new(DoubaoProvider::new()),
@@ -116,9 +137,10 @@ pub fn create_provider(provider: &str, client: Option<reqwest::Client>) -> Box<d
 #[cfg(test)]
 mod tests {
     use super::{
-        create_provider, SttInputMode, STT_PROVIDER_DOUBAO, STT_PROVIDER_FUNASR_LOCAL,
-        STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP, STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP,
-        STT_PROVIDER_WHISPER_LOCAL,
+        create_provider, SttInputMode, STT_PROVIDER_DOUBAO,
+        STT_PROVIDER_FIREREDASR2S_LOCAL_TIMESTAMP, STT_PROVIDER_FIREREDASR2S_STREAMING,
+        STT_PROVIDER_FUNASR_LOCAL, STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP,
+        STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP, STT_PROVIDER_WHISPER_LOCAL,
     };
 
     #[test]
@@ -129,6 +151,10 @@ mod tests {
         );
         assert_eq!(
             create_provider(STT_PROVIDER_FUNASR_LOCAL, None).input_mode(),
+            SttInputMode::Streaming
+        );
+        assert_eq!(
+            create_provider(STT_PROVIDER_FIREREDASR2S_STREAMING, None).input_mode(),
             SttInputMode::Streaming
         );
     }
@@ -145,6 +171,10 @@ mod tests {
         );
         assert_eq!(
             create_provider(STT_PROVIDER_WHISPER_LOCAL, None).input_mode(),
+            SttInputMode::Buffered
+        );
+        assert_eq!(
+            create_provider(STT_PROVIDER_FIREREDASR2S_LOCAL_TIMESTAMP, None).input_mode(),
             SttInputMode::Buffered
         );
     }

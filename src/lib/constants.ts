@@ -4,7 +4,7 @@ export const APP_REPO_URL = 'https://github.com/tover0314-w/opentypeless'
 export const APP_LICENSE_URL = 'https://github.com/tover0314-w/opentypeless/blob/main/LICENSE'
 
 export const STT_PROVIDER_LABEL =
-  'Doubao Streaming ASR 2.0 / FunASR Local / FunASR Offline / SenseVoice Local / Whisper Local'
+  'Doubao Streaming ASR 2.0 / FunASR Local / FunASR Offline / SenseVoice Local / Whisper Local / FireRedASR2S Local / FireRedASR2S Streaming'
 export const LLM_PROVIDER_LABEL = 'Doubao Ark'
 
 export const STT_PROVIDERS = [
@@ -13,6 +13,8 @@ export const STT_PROVIDERS = [
   { value: 'funasr_offline_timestamp', label: 'FunASR Offline + Timestamp' },
   { value: 'sensevoice_local_timestamp', label: 'SenseVoice Local + Timestamp' },
   { value: 'whisper_local', label: 'Whisper Local' },
+  { value: 'fireredasr2s_local_timestamp', label: 'FireRedASR2S Local + Timestamp' },
+  { value: 'fireredasr2s_streaming', label: 'FireRedASR2S Streaming' },
 ] as const
 
 export const FUNASR_MODES = [
