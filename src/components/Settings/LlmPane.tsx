@@ -94,6 +94,43 @@ export function LlmPane() {
             </select>
           </FormField>
         </>
+      ) : config.stt_provider === 'sensevoice_local_timestamp' ? (
+        <>
+          <FormField label="SenseVoice API URL">
+            <input
+              type="text"
+              value={config.sensevoice_api_url}
+              onChange={(e) => updateConfig({ sensevoice_api_url: e.target.value })}
+              placeholder="http://127.0.0.1:50000/api/v1/asr"
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            />
+          </FormField>
+
+          <FormField label={t('settings.sttLanguage')}>
+            <select
+              value={config.stt_language}
+              onChange={(e) => updateConfig({ stt_language: e.target.value })}
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l.value} value={l.value}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </FormField>
+
+          <p className="text-[11px] text-text-tertiary">
+            SenseVoice buffers VAD-filtered audio and returns only the final result with timestamp
+            fields in logs.
+          </p>
+
+          <Toggle
+            checked={config.sensevoice_use_itn}
+            onChange={(checked) => updateConfig({ sensevoice_use_itn: checked })}
+            label="Enable inverse text normalization"
+          />
+        </>
       ) : (
         <>
           <FormField label="FunASR WebSocket URL">

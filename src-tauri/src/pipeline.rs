@@ -290,6 +290,7 @@ impl PipelineHandle {
 
         if config_data.stt_provider != stt::STT_PROVIDER_FUNASR_LOCAL
             && config_data.stt_provider != stt::STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP
+            && config_data.stt_provider != stt::STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP
             && (config_data.stt_app_id.is_empty() || config_data.stt_access_token.is_empty())
         {
             let _ = self.app_handle.emit(
@@ -328,6 +329,9 @@ impl PipelineHandle {
             funasr_mode: config_data.funasr_mode.clone(),
             funasr_use_itn: config_data.funasr_use_itn,
             funasr_chunk_size: config_data.funasr_chunk_size,
+            sensevoice_api_url: config_data.sensevoice_api_url.clone(),
+            sensevoice_use_itn: config_data.sensevoice_use_itn,
+            sensevoice_output_timestamp: config_data.sensevoice_output_timestamp,
             hotwords: if config_data.stt_provider == stt::STT_PROVIDER_FUNASR_LOCAL {
                 dict_words
             } else {
@@ -659,6 +663,9 @@ impl PipelineHandle {
                 funasr_mode: "offline".to_string(),
                 funasr_use_itn: config.funasr_use_itn,
                 funasr_chunk_size: config.funasr_chunk_size,
+                sensevoice_api_url: config.sensevoice_api_url.clone(),
+                sensevoice_use_itn: config.sensevoice_use_itn,
+                sensevoice_output_timestamp: config.sensevoice_output_timestamp,
                 hotwords: Vec::new(),
             };
             let mut provider =

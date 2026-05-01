@@ -44,6 +44,9 @@ const mockAppStore = {
     funasr_mode: '2pass' as const,
     funasr_use_itn: true,
     funasr_chunk_size: [5, 10, 5] as [number, number, number],
+    sensevoice_api_url: 'http://127.0.0.1:50000/api/v1/asr',
+    sensevoice_use_itn: true,
+    sensevoice_output_timestamp: true,
     llm_api_key: '',
     llm_endpoint_id: '',
     polish_enabled: true,
@@ -83,6 +86,9 @@ describe('LlmPane', () => {
       funasr_mode: '2pass',
       funasr_use_itn: true,
       funasr_chunk_size: [5, 10, 5],
+      sensevoice_api_url: 'http://127.0.0.1:50000/api/v1/asr',
+      sensevoice_use_itn: true,
+      sensevoice_output_timestamp: true,
       llm_api_key: '',
       llm_endpoint_id: '',
       polish_enabled: true,
@@ -110,7 +116,9 @@ describe('LlmPane', () => {
     render(<LlmPane />)
     expect(screen.getByText('Stored locally')).toBeInTheDocument()
     expect(
-      screen.getByText('Doubao Streaming ASR 2.0 / FunASR Local / FunASR Offline + Doubao Ark'),
+      screen.getByText(
+        'Doubao Streaming ASR 2.0 / FunASR Local / FunASR Offline / SenseVoice Local + Doubao Ark',
+      ),
     ).toBeInTheDocument()
   })
 
@@ -155,6 +163,15 @@ describe('LlmPane', () => {
     expect(screen.getByPlaceholderText('ws://127.0.0.1:10096')).toBeInTheDocument()
     expect(screen.queryByText('FunASR Mode')).not.toBeInTheDocument()
     expect(screen.getByText(/Offline timestamp mode buffers/)).toBeInTheDocument()
+  })
+
+  it('shows SenseVoice fields when timestamp provider is selected', () => {
+    mockAppStore.config.stt_provider = 'sensevoice_local_timestamp'
+    render(<LlmPane />)
+    expect(screen.getByPlaceholderText('http://127.0.0.1:50000/api/v1/asr')).toBeInTheDocument()
+    expect(screen.getByText('Speech Language')).toBeInTheDocument()
+    expect(screen.queryByText('FunASR Mode')).not.toBeInTheDocument()
+    expect(screen.getByText(/SenseVoice buffers VAD-filtered audio/)).toBeInTheDocument()
   })
 
   it('updates feature toggles', () => {

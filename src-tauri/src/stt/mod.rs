@@ -1,5 +1,6 @@
 pub mod doubao;
 pub mod funasr;
+pub mod sensevoice;
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -7,10 +8,12 @@ use serde::{Deserialize, Serialize};
 
 use doubao::DoubaoProvider;
 use funasr::{FunasrOfflineTimestampProvider, FunasrProvider};
+use sensevoice::SenseVoiceProvider;
 
 pub const STT_PROVIDER_DOUBAO: &str = "doubao";
 pub const STT_PROVIDER_FUNASR_LOCAL: &str = "funasr_local";
 pub const STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP: &str = "funasr_offline_timestamp";
+pub const STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP: &str = "sensevoice_local_timestamp";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SttConfig {
@@ -24,6 +27,9 @@ pub struct SttConfig {
     pub funasr_mode: String,
     pub funasr_use_itn: bool,
     pub funasr_chunk_size: [i32; 3],
+    pub sensevoice_api_url: String,
+    pub sensevoice_use_itn: bool,
+    pub sensevoice_output_timestamp: bool,
     pub hotwords: Vec<String>,
 }
 
@@ -40,6 +46,9 @@ impl Default for SttConfig {
             funasr_mode: "2pass".to_string(),
             funasr_use_itn: true,
             funasr_chunk_size: [5, 10, 5],
+            sensevoice_api_url: "http://127.0.0.1:50000/api/v1/asr".to_string(),
+            sensevoice_use_itn: true,
+            sensevoice_output_timestamp: true,
             hotwords: Vec::new(),
         }
     }
@@ -82,6 +91,10 @@ pub fn create_provider(provider: &str, client: Option<reqwest::Client>) -> Box<d
     match provider {
         STT_PROVIDER_FUNASR_LOCAL => Box::new(FunasrProvider::new()),
         STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP => Box::new(FunasrOfflineTimestampProvider::new()),
+        STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP => {
+            let client = client.unwrap_or_else(reqwest::Client::new);
+            Box::new(SenseVoiceProvider::with_client(client))
+        }
         _ => match client {
             Some(c) => Box::new(DoubaoProvider::with_client(c)),
             None => Box::new(DoubaoProvider::new()),
@@ -93,7 +106,7 @@ pub fn create_provider(provider: &str, client: Option<reqwest::Client>) -> Box<d
 mod tests {
     use super::{
         create_provider, SttInputMode, STT_PROVIDER_DOUBAO, STT_PROVIDER_FUNASR_LOCAL,
-        STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP,
+        STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP, STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP,
     };
 
     #[test]
@@ -112,6 +125,10 @@ mod tests {
     fn creates_buffered_offline_timestamp_provider() {
         assert_eq!(
             create_provider(STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP, None).input_mode(),
+            SttInputMode::Buffered
+        );
+        assert_eq!(
+            create_provider(STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP, None).input_mode(),
             SttInputMode::Buffered
         );
     }

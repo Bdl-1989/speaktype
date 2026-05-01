@@ -23,6 +23,12 @@ pub struct AppConfig {
     pub funasr_use_itn: bool,
     #[serde(default = "default_funasr_chunk_size")]
     pub funasr_chunk_size: [i32; 3],
+    #[serde(default = "default_sensevoice_api_url")]
+    pub sensevoice_api_url: String,
+    #[serde(default = "default_sensevoice_use_itn")]
+    pub sensevoice_use_itn: bool,
+    #[serde(default = "default_sensevoice_output_timestamp")]
+    pub sensevoice_output_timestamp: bool,
     pub llm_api_key: String,
     pub llm_endpoint_id: String,
     pub polish_enabled: bool,
@@ -60,6 +66,18 @@ fn default_funasr_chunk_size() -> [i32; 3] {
     [5, 10, 5]
 }
 
+fn default_sensevoice_api_url() -> String {
+    "http://127.0.0.1:50000/api/v1/asr".to_string()
+}
+
+fn default_sensevoice_use_itn() -> bool {
+    true
+}
+
+fn default_sensevoice_output_timestamp() -> bool {
+    true
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -71,6 +89,9 @@ impl Default for AppConfig {
             funasr_mode: default_funasr_mode(),
             funasr_use_itn: default_funasr_use_itn(),
             funasr_chunk_size: default_funasr_chunk_size(),
+            sensevoice_api_url: default_sensevoice_api_url(),
+            sensevoice_use_itn: default_sensevoice_use_itn(),
+            sensevoice_output_timestamp: default_sensevoice_output_timestamp(),
             llm_api_key: String::new(),
             llm_endpoint_id: String::new(),
             polish_enabled: true,
@@ -333,5 +354,11 @@ mod tests {
         assert_eq!(config.funasr_mode, "2pass");
         assert!(config.funasr_use_itn);
         assert_eq!(config.funasr_chunk_size, [5, 10, 5]);
+        assert_eq!(
+            config.sensevoice_api_url,
+            "http://127.0.0.1:50000/api/v1/asr"
+        );
+        assert!(config.sensevoice_use_itn);
+        assert!(config.sensevoice_output_timestamp);
     }
 }

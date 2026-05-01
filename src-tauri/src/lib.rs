@@ -159,6 +159,7 @@ async fn test_stt_connection(
     funasr_mode: Option<String>,
     funasr_use_itn: Option<bool>,
     funasr_chunk_size: Option<[i32; 3]>,
+    sensevoice_api_url: Option<String>,
 ) -> Result<bool, String> {
     if provider == stt::STT_PROVIDER_FUNASR_LOCAL
         || provider == stt::STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP
@@ -179,6 +180,14 @@ async fn test_stt_connection(
                 .await
                 .is_ok(),
         );
+    }
+
+    if provider == stt::STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP {
+        let api_url =
+            sensevoice_api_url.unwrap_or_else(|| "http://127.0.0.1:50000/api/v1/asr".to_string());
+        return Ok(stt::sensevoice::SenseVoiceProvider::probe(&api_url)
+            .await
+            .is_ok());
     }
 
     if app_id.is_empty() || access_token.is_empty() {
@@ -282,6 +291,7 @@ async fn bench_stt_connection(
     funasr_mode: Option<String>,
     funasr_use_itn: Option<bool>,
     funasr_chunk_size: Option<[i32; 3]>,
+    sensevoice_api_url: Option<String>,
 ) -> Result<u32, String> {
     if provider == stt::STT_PROVIDER_FUNASR_LOCAL
         || provider == stt::STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP
@@ -298,6 +308,16 @@ async fn bench_stt_connection(
             return Ok(t0.elapsed().as_millis() as u32);
         }
         stt::funasr::FunasrProvider::probe(&ws_url, &mode, use_itn, chunk_size)
+            .await
+            .map_err(|e| e.to_string())?;
+        return Ok(t0.elapsed().as_millis() as u32);
+    }
+
+    if provider == stt::STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP {
+        let api_url =
+            sensevoice_api_url.unwrap_or_else(|| "http://127.0.0.1:50000/api/v1/asr".to_string());
+        let t0 = std::time::Instant::now();
+        stt::sensevoice::SenseVoiceProvider::probe(&api_url)
             .await
             .map_err(|e| e.to_string())?;
         return Ok(t0.elapsed().as_millis() as u32);

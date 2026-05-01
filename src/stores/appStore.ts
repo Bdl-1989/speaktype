@@ -4,7 +4,11 @@ export type PipelineState = 'idle' | 'recording' | 'transcribing' | 'polishing' 
 
 export type HotkeyMode = 'hold' | 'toggle'
 export type Theme = 'light' | 'dark' | 'system'
-export type SttProvider = 'doubao' | 'funasr_local' | 'funasr_offline_timestamp'
+export type SttProvider =
+  | 'doubao'
+  | 'funasr_local'
+  | 'funasr_offline_timestamp'
+  | 'sensevoice_local_timestamp'
 export type FunasrMode = 'online' | 'offline' | '2pass'
 
 export interface HistoryEntry {
@@ -32,6 +36,9 @@ export interface AppConfig {
   funasr_mode: FunasrMode
   funasr_use_itn: boolean
   funasr_chunk_size: [number, number, number]
+  sensevoice_api_url: string
+  sensevoice_use_itn: boolean
+  sensevoice_output_timestamp: boolean
   llm_api_key: string
   llm_endpoint_id: string
   polish_enabled: boolean
@@ -123,6 +130,9 @@ const defaultConfig: AppConfig = {
   funasr_mode: '2pass',
   funasr_use_itn: true,
   funasr_chunk_size: [5, 10, 5],
+  sensevoice_api_url: 'http://127.0.0.1:50000/api/v1/asr',
+  sensevoice_use_itn: true,
+  sensevoice_output_timestamp: true,
   llm_api_key: '',
   llm_endpoint_id: '',
   polish_enabled: true,
