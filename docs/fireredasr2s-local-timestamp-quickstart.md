@@ -290,6 +290,28 @@ In OpenTypeless settings:
 Keep using `$env:FIREREDASR2S_USE_GPU = "true"` before starting the wrapper if
 CUDA is available.
 
+If uvicorn logs this:
+
+```text
+WebSocket /ws/asr" 403
+connection rejected (403 Forbidden)
+```
+
+the server is running, but the FastAPI app did not accept the WebSocket route.
+Usually this means `opentypeless_api.py` only has `POST /api/v1/asr` and is
+missing:
+
+```python
+@app.websocket("/ws/asr")
+async def ws_asr(websocket: WebSocket):
+    await websocket.accept()
+```
+
+A minimal `/ws/asr` endpoint can first buffer all binary PCM chunks and run AED
+only after receiving `{ "type": "end" }`. That proves the OpenTypeless
+WebSocket provider contract works. Add FireRedStreamVAD segment flushing after
+that if you want mid-recording final results.
+
 ## Expected Runtime Behavior
 
 OpenTypeless sends `multipart/form-data`:
