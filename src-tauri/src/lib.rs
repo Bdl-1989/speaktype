@@ -160,6 +160,7 @@ async fn test_stt_connection(
     funasr_use_itn: Option<bool>,
     funasr_chunk_size: Option<[i32; 3]>,
     sensevoice_api_url: Option<String>,
+    whisper_api_url: Option<String>,
 ) -> Result<bool, String> {
     if provider == stt::STT_PROVIDER_FUNASR_LOCAL
         || provider == stt::STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP
@@ -188,6 +189,12 @@ async fn test_stt_connection(
         return Ok(stt::sensevoice::SenseVoiceProvider::probe(&api_url)
             .await
             .is_ok());
+    }
+
+    if provider == stt::STT_PROVIDER_WHISPER_LOCAL {
+        let api_url = whisper_api_url
+            .unwrap_or_else(|| "http://127.0.0.1:8001/v1/audio/transcriptions".to_string());
+        return Ok(stt::whisper::WhisperProvider::probe(&api_url).await.is_ok());
     }
 
     if app_id.is_empty() || access_token.is_empty() {
@@ -292,6 +299,7 @@ async fn bench_stt_connection(
     funasr_use_itn: Option<bool>,
     funasr_chunk_size: Option<[i32; 3]>,
     sensevoice_api_url: Option<String>,
+    whisper_api_url: Option<String>,
 ) -> Result<u32, String> {
     if provider == stt::STT_PROVIDER_FUNASR_LOCAL
         || provider == stt::STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP
@@ -318,6 +326,16 @@ async fn bench_stt_connection(
             sensevoice_api_url.unwrap_or_else(|| "http://127.0.0.1:50000/api/v1/asr".to_string());
         let t0 = std::time::Instant::now();
         stt::sensevoice::SenseVoiceProvider::probe(&api_url)
+            .await
+            .map_err(|e| e.to_string())?;
+        return Ok(t0.elapsed().as_millis() as u32);
+    }
+
+    if provider == stt::STT_PROVIDER_WHISPER_LOCAL {
+        let api_url = whisper_api_url
+            .unwrap_or_else(|| "http://127.0.0.1:8001/v1/audio/transcriptions".to_string());
+        let t0 = std::time::Instant::now();
+        stt::whisper::WhisperProvider::probe(&api_url)
             .await
             .map_err(|e| e.to_string())?;
         return Ok(t0.elapsed().as_millis() as u32);

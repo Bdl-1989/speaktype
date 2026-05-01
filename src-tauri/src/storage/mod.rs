@@ -29,6 +29,10 @@ pub struct AppConfig {
     pub sensevoice_use_itn: bool,
     #[serde(default = "default_sensevoice_output_timestamp")]
     pub sensevoice_output_timestamp: bool,
+    #[serde(default = "default_whisper_api_url")]
+    pub whisper_api_url: String,
+    #[serde(default = "default_whisper_model")]
+    pub whisper_model: String,
     pub llm_api_key: String,
     pub llm_endpoint_id: String,
     pub polish_enabled: bool,
@@ -78,6 +82,14 @@ fn default_sensevoice_output_timestamp() -> bool {
     true
 }
 
+fn default_whisper_api_url() -> String {
+    "http://127.0.0.1:8001/v1/audio/transcriptions".to_string()
+}
+
+fn default_whisper_model() -> String {
+    "Systran/faster-whisper-large-v3-turbo".to_string()
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -92,6 +104,8 @@ impl Default for AppConfig {
             sensevoice_api_url: default_sensevoice_api_url(),
             sensevoice_use_itn: default_sensevoice_use_itn(),
             sensevoice_output_timestamp: default_sensevoice_output_timestamp(),
+            whisper_api_url: default_whisper_api_url(),
+            whisper_model: default_whisper_model(),
             llm_api_key: String::new(),
             llm_endpoint_id: String::new(),
             polish_enabled: true,
@@ -360,5 +374,13 @@ mod tests {
         );
         assert!(config.sensevoice_use_itn);
         assert!(config.sensevoice_output_timestamp);
+        assert_eq!(
+            config.whisper_api_url,
+            "http://127.0.0.1:8001/v1/audio/transcriptions"
+        );
+        assert_eq!(
+            config.whisper_model,
+            "Systran/faster-whisper-large-v3-turbo"
+        );
     }
 }

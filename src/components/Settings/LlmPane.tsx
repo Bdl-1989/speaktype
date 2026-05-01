@@ -131,6 +131,47 @@ export function LlmPane() {
             label="Enable inverse text normalization"
           />
         </>
+      ) : config.stt_provider === 'whisper_local' ? (
+        <>
+          <FormField label="Whisper API URL">
+            <input
+              type="text"
+              value={config.whisper_api_url}
+              onChange={(e) => updateConfig({ whisper_api_url: e.target.value })}
+              placeholder="http://127.0.0.1:8001/v1/audio/transcriptions"
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            />
+          </FormField>
+
+          <FormField label="Whisper Model">
+            <input
+              type="text"
+              value={config.whisper_model}
+              onChange={(e) => updateConfig({ whisper_model: e.target.value })}
+              placeholder="Systran/faster-whisper-large-v3-turbo"
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            />
+          </FormField>
+
+          <FormField label={t('settings.sttLanguage')}>
+            <select
+              value={config.stt_language}
+              onChange={(e) => updateConfig({ stt_language: e.target.value })}
+              className="w-full px-3 py-2.5 bg-bg-secondary border border-border rounded-[10px] text-[13px] text-text-primary outline-none focus:border-border-focus transition-colors"
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l.value} value={l.value}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </FormField>
+
+          <p className="text-[11px] text-text-tertiary">
+            Whisper buffers VAD-filtered audio and sends it to an OpenAI-compatible local
+            transcription API.
+          </p>
+        </>
       ) : (
         <>
           <FormField label="FunASR WebSocket URL">

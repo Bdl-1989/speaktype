@@ -1,6 +1,7 @@
 pub mod doubao;
 pub mod funasr;
 pub mod sensevoice;
+pub mod whisper;
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -9,11 +10,13 @@ use serde::{Deserialize, Serialize};
 use doubao::DoubaoProvider;
 use funasr::{FunasrOfflineTimestampProvider, FunasrProvider};
 use sensevoice::SenseVoiceProvider;
+use whisper::WhisperProvider;
 
 pub const STT_PROVIDER_DOUBAO: &str = "doubao";
 pub const STT_PROVIDER_FUNASR_LOCAL: &str = "funasr_local";
 pub const STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP: &str = "funasr_offline_timestamp";
 pub const STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP: &str = "sensevoice_local_timestamp";
+pub const STT_PROVIDER_WHISPER_LOCAL: &str = "whisper_local";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SttConfig {
@@ -30,6 +33,8 @@ pub struct SttConfig {
     pub sensevoice_api_url: String,
     pub sensevoice_use_itn: bool,
     pub sensevoice_output_timestamp: bool,
+    pub whisper_api_url: String,
+    pub whisper_model: String,
     pub hotwords: Vec<String>,
 }
 
@@ -49,6 +54,8 @@ impl Default for SttConfig {
             sensevoice_api_url: "http://127.0.0.1:50000/api/v1/asr".to_string(),
             sensevoice_use_itn: true,
             sensevoice_output_timestamp: true,
+            whisper_api_url: "http://127.0.0.1:8001/v1/audio/transcriptions".to_string(),
+            whisper_model: "Systran/faster-whisper-large-v3-turbo".to_string(),
             hotwords: Vec::new(),
         }
     }
@@ -95,6 +102,10 @@ pub fn create_provider(provider: &str, client: Option<reqwest::Client>) -> Box<d
             let client = client.unwrap_or_else(reqwest::Client::new);
             Box::new(SenseVoiceProvider::with_client(client))
         }
+        STT_PROVIDER_WHISPER_LOCAL => {
+            let client = client.unwrap_or_else(reqwest::Client::new);
+            Box::new(WhisperProvider::with_client(client))
+        }
         _ => match client {
             Some(c) => Box::new(DoubaoProvider::with_client(c)),
             None => Box::new(DoubaoProvider::new()),
@@ -107,6 +118,7 @@ mod tests {
     use super::{
         create_provider, SttInputMode, STT_PROVIDER_DOUBAO, STT_PROVIDER_FUNASR_LOCAL,
         STT_PROVIDER_FUNASR_OFFLINE_TIMESTAMP, STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP,
+        STT_PROVIDER_WHISPER_LOCAL,
     };
 
     #[test]
@@ -129,6 +141,10 @@ mod tests {
         );
         assert_eq!(
             create_provider(STT_PROVIDER_SENSEVOICE_LOCAL_TIMESTAMP, None).input_mode(),
+            SttInputMode::Buffered
+        );
+        assert_eq!(
+            create_provider(STT_PROVIDER_WHISPER_LOCAL, None).input_mode(),
             SttInputMode::Buffered
         );
     }

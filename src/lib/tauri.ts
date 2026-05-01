@@ -33,6 +33,7 @@ export async function testSttConnection(config: AppConfig): Promise<boolean> {
     funasrUseItn: config.funasr_use_itn,
     funasrChunkSize: config.funasr_chunk_size,
     sensevoiceApiUrl: config.sensevoice_api_url,
+    whisperApiUrl: config.whisper_api_url,
   })
 }
 
@@ -46,6 +47,7 @@ export async function benchSttConnection(config: AppConfig): Promise<number> {
     funasrUseItn: config.funasr_use_itn,
     funasrChunkSize: config.funasr_chunk_size,
     sensevoiceApiUrl: config.sensevoice_api_url,
+    whisperApiUrl: config.whisper_api_url,
   })
 }
 

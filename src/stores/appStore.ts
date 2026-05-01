@@ -9,6 +9,7 @@ export type SttProvider =
   | 'funasr_local'
   | 'funasr_offline_timestamp'
   | 'sensevoice_local_timestamp'
+  | 'whisper_local'
 export type FunasrMode = 'online' | 'offline' | '2pass'
 
 export interface HistoryEntry {
@@ -39,6 +40,8 @@ export interface AppConfig {
   sensevoice_api_url: string
   sensevoice_use_itn: boolean
   sensevoice_output_timestamp: boolean
+  whisper_api_url: string
+  whisper_model: string
   llm_api_key: string
   llm_endpoint_id: string
   polish_enabled: boolean
@@ -133,6 +136,8 @@ const defaultConfig: AppConfig = {
   sensevoice_api_url: 'http://127.0.0.1:50000/api/v1/asr',
   sensevoice_use_itn: true,
   sensevoice_output_timestamp: true,
+  whisper_api_url: 'http://127.0.0.1:8001/v1/audio/transcriptions',
+  whisper_model: 'Systran/faster-whisper-large-v3-turbo',
   llm_api_key: '',
   llm_endpoint_id: '',
   polish_enabled: true,

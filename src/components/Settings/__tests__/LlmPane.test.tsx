@@ -47,6 +47,8 @@ const mockAppStore = {
     sensevoice_api_url: 'http://127.0.0.1:50000/api/v1/asr',
     sensevoice_use_itn: true,
     sensevoice_output_timestamp: true,
+    whisper_api_url: 'http://127.0.0.1:8001/v1/audio/transcriptions',
+    whisper_model: 'Systran/faster-whisper-large-v3-turbo',
     llm_api_key: '',
     llm_endpoint_id: '',
     polish_enabled: true,
@@ -89,6 +91,8 @@ describe('LlmPane', () => {
       sensevoice_api_url: 'http://127.0.0.1:50000/api/v1/asr',
       sensevoice_use_itn: true,
       sensevoice_output_timestamp: true,
+      whisper_api_url: 'http://127.0.0.1:8001/v1/audio/transcriptions',
+      whisper_model: 'Systran/faster-whisper-large-v3-turbo',
       llm_api_key: '',
       llm_endpoint_id: '',
       polish_enabled: true,
@@ -117,7 +121,7 @@ describe('LlmPane', () => {
     expect(screen.getByText('Stored locally')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Doubao Streaming ASR 2.0 / FunASR Local / FunASR Offline / SenseVoice Local + Doubao Ark',
+        'Doubao Streaming ASR 2.0 / FunASR Local / FunASR Offline / SenseVoice Local / Whisper Local + Doubao Ark',
       ),
     ).toBeInTheDocument()
   })
@@ -172,6 +176,18 @@ describe('LlmPane', () => {
     expect(screen.getByText('Speech Language')).toBeInTheDocument()
     expect(screen.queryByText('FunASR Mode')).not.toBeInTheDocument()
     expect(screen.getByText(/SenseVoice buffers VAD-filtered audio/)).toBeInTheDocument()
+  })
+
+  it('shows Whisper fields when local provider is selected', () => {
+    mockAppStore.config.stt_provider = 'whisper_local'
+    render(<LlmPane />)
+    expect(
+      screen.getByPlaceholderText('http://127.0.0.1:8001/v1/audio/transcriptions'),
+    ).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Systran/faster-whisper-large-v3-turbo')).toBeInTheDocument()
+    expect(screen.getByText('Speech Language')).toBeInTheDocument()
+    expect(screen.queryByText('FunASR Mode')).not.toBeInTheDocument()
+    expect(screen.getByText(/Whisper buffers VAD-filtered audio/)).toBeInTheDocument()
   })
 
   it('updates feature toggles', () => {
