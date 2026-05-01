@@ -1,6 +1,6 @@
 # FunASR Offline Timestamp Windows Quickstart
 
-This guide runs the FunASR runtime in Docker Desktop on Windows for OpenTypeless
+This guide runs the FunASR runtime in Docker Desktop on Windows for SpeakType
 `FunASR Offline + Timestamp` provider.
 
 Use this provider when you want timestamp fields from FunASR and can accept that
@@ -47,7 +47,7 @@ docker run --name funasr-offline `
   -it registry.cn-hangzhou.aliyuncs.com/funasr_repo/funasr:funasr-runtime-sdk-online-cpu-0.1.13
 ```
 
-Then set OpenTypeless URL to `ws://127.0.0.1:10097`.
+Then set SpeakType URL to `ws://127.0.0.1:10097`.
 
 ## Start The Offline Timestamp Server
 
@@ -82,7 +82,7 @@ tail -f log.txt
 
 The server is ready when logs show it is listening on container port `10095`.
 
-## OpenTypeless Settings
+## SpeakType Settings
 
 In Settings -> AI Polish:
 
@@ -100,12 +100,12 @@ Use `Test STT connection` before recording.
 
 ## Expected Runtime Behavior
 
-OpenTypeless sends this init message:
+SpeakType sends this init message:
 
 ```json
 {
   "mode": "offline",
-  "wav_name": "opentypeless-session",
+  "wav_name": "speaktype-session",
   "is_speaking": true,
   "wav_format": "pcm",
   "audio_fs": 16000,
@@ -113,7 +113,7 @@ OpenTypeless sends this init message:
 }
 ```
 
-After recording stops, OpenTypeless sends the buffered 16 kHz mono PCM audio,
+After recording stops, SpeakType sends the buffered 16 kHz mono PCM audio,
 then sends:
 
 ```json
@@ -143,11 +143,11 @@ The provider currently recognizes these timestamp field names:
 
 ## Troubleshooting
 
-If OpenTypeless cannot connect:
+If SpeakType cannot connect:
 
 - Confirm the container log says the server is listening on `10095`.
 - Confirm Docker maps host `10096` to container `10095`.
-- Confirm OpenTypeless uses `ws://127.0.0.1:10096`.
+- Confirm SpeakType uses `ws://127.0.0.1:10096`.
 - Confirm you started the server with `--certfile 0`.
 
 If you do not see timestamp logs:

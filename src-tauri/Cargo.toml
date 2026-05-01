@@ -1,13 +1,13 @@
 [package]
-name = "opentypeless"
+name = "speaktype"
 version = "0.1.0"
 description = "AI-powered speech-to-text and text polishing desktop app"
-authors = ["OpenTypeless Contributors"]
+authors = ["SpeakType Contributors"]
 license = "MIT"
 edition = "2021"
 
 [lib]
-name = "opentypeless_lib"
+name = "speaktype_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]

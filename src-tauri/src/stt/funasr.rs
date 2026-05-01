@@ -73,7 +73,7 @@ impl FunasrProvider {
     fn build_init_message(config: &SttConfig) -> serde_json::Value {
         let mut message = json!({
             "mode": config.funasr_mode,
-            "wav_name": "opentypeless-session",
+            "wav_name": "speaktype-session",
             "is_speaking": true,
             "wav_format": "pcm",
             "audio_fs": config.sample_rate,
@@ -91,7 +91,7 @@ impl FunasrProvider {
     fn build_offline_timestamp_init_message(config: &SttConfig) -> serde_json::Value {
         json!({
             "mode": "offline",
-            "wav_name": "opentypeless-session",
+            "wav_name": "speaktype-session",
             "is_speaking": true,
             "wav_format": "pcm",
             "audio_fs": config.sample_rate,
@@ -518,14 +518,14 @@ mod tests {
     fn builds_init_message_with_hotwords() {
         let config = SttConfig {
             provider: "funasr_local".to_string(),
-            hotwords: vec!["OpenTypeless".to_string(), "Kubernetes".to_string()],
+            hotwords: vec!["SpeakType".to_string(), "Kubernetes".to_string()],
             ..SttConfig::default()
         };
         let value = FunasrProvider::build_init_message(&config);
         let hotwords = value["hotwords"].as_str().unwrap();
         let parsed: serde_json::Value = serde_json::from_str(hotwords).unwrap();
 
-        assert_eq!(parsed["OpenTypeless"], 20);
+        assert_eq!(parsed["SpeakType"], 20);
         assert_eq!(parsed["Kubernetes"], 20);
     }
 
@@ -534,9 +534,9 @@ mod tests {
         let config = SttConfig {
             provider: "funasr_local".to_string(),
             hotwords: vec![
-                " OpenTypeless ".to_string(),
+                " SpeakType ".to_string(),
                 "".to_string(),
-                "OpenTypeless".to_string(),
+                "SpeakType".to_string(),
                 "   ".to_string(),
                 "Kubernetes".to_string(),
             ],
@@ -548,7 +548,7 @@ mod tests {
             serde_json::from_str(hotwords).unwrap();
 
         assert_eq!(parsed.len(), 2);
-        assert_eq!(parsed["OpenTypeless"], 20);
+        assert_eq!(parsed["SpeakType"], 20);
         assert_eq!(parsed["Kubernetes"], 20);
     }
 

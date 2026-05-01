@@ -142,7 +142,7 @@ impl SttProvider for WhisperProvider {
 
         let wav = Self::pcm_to_wav(&self.audio, config.sample_rate);
         let file_part = multipart::Part::bytes(wav)
-            .file_name("opentypeless-session.wav")
+            .file_name("speaktype-session.wav")
             .mime_str("audio/wav")?;
         let mut form = multipart::Form::new()
             .part("file", file_part)

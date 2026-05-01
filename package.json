@@ -1,5 +1,5 @@
 {
-  "name": "opentypeless",
+  "name": "speaktype",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -14,13 +14,13 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/tover0314-w/opentypeless"
+    "url": "https://github.com/tover0314-w/speaktype"
   },
-  "homepage": "https://www.opentypeless.com",
+  "homepage": "https://www.speaktype.com",
   "bugs": {
-    "url": "https://github.com/tover0314-w/opentypeless/issues"
+    "url": "https://github.com/tover0314-w/speaktype/issues"
   },
-  "author": "OpenTypeless Contributors",
+  "author": "SpeakType Contributors",
   "license": "MIT",
   "scripts": {
     "dev": "vite",

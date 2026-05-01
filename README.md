@@ -1,6 +1,6 @@
-# OpenTypeless
+# SpeakType
 
-OpenTypeless is a lightweight desktop voice input app built with `Tauri`, `Rust`, `React`, and `TypeScript`.
+SpeakType is a lightweight desktop voice input app built with `Tauri`, `Rust`, `React`, and `TypeScript`.
 
 This simplified build focuses on one job:
 

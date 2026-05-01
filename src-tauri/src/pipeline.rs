@@ -119,11 +119,11 @@ impl PipelineHandle {
         // Update tray tooltip + menu to reflect pipeline state
         if let Some(tray_handle) = self.app_handle.try_state::<crate::TrayHandle>() {
             let tooltip = match new_state {
-                PipelineState::Recording => "OpenTypeless - Recording...",
-                PipelineState::Transcribing => "OpenTypeless - Transcribing...",
-                PipelineState::Polishing => "OpenTypeless - Polishing...",
-                PipelineState::Outputting => "OpenTypeless - Outputting...",
-                PipelineState::Idle => "OpenTypeless",
+                PipelineState::Recording => "SpeakType - Recording...",
+                PipelineState::Transcribing => "SpeakType - Transcribing...",
+                PipelineState::Polishing => "SpeakType - Polishing...",
+                PipelineState::Outputting => "SpeakType - Outputting...",
+                PipelineState::Idle => "SpeakType",
             };
             if let Ok(t) = tray_handle.tray.lock() {
                 let _ = t.set_tooltip(Some(tooltip));
@@ -927,7 +927,7 @@ impl PipelineHandle {
             anyhow::bail!(
                 "Accessibility permission is required for keyboard output. \
                  Please go to System Settings → Privacy & Security → Accessibility \
-                 and enable OpenTypeless."
+                 and enable SpeakType."
             );
         }
 

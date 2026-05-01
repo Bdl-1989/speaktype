@@ -218,7 +218,7 @@ impl SttProvider for FireRedAsr2sProvider {
         let wav = Self::pcm_to_wav(&self.audio, config.sample_rate);
         let lang = Self::map_language(config.language.as_deref());
         let file_part = multipart::Part::bytes(wav)
-            .file_name("opentypeless-session.wav")
+            .file_name("speaktype-session.wav")
             .mime_str("audio/wav")?;
         let form = multipart::Form::new()
             .part("file", file_part)

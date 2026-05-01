@@ -1,9 +1,9 @@
 # FireRedASR2S Local Timestamp Windows Quickstart
 
-This guide runs FireRedASR2S behind a small local HTTP wrapper for OpenTypeless
+This guide runs FireRedASR2S behind a small local HTTP wrapper for SpeakType
 `FireRedASR2S Local + Timestamp`.
 
-This provider is buffered: OpenTypeless records locally, applies VAD, sends one
+This provider is buffered: SpeakType records locally, applies VAD, sends one
 WAV file after recording stops, then receives the final transcript and timestamp
 fields.
 
@@ -52,7 +52,7 @@ python -m pip install -r requirements.local.txt
 
 ## Download Models
 
-Recommended model path for OpenTypeless:
+Recommended model path for SpeakType:
 
 - `FireRedASR2-AED`, if you only need final transcription plus word/character timestamps
 - ASR System, if you want sentence and word timestamp fields from the full pipeline
@@ -80,7 +80,7 @@ train_bpe1000.model
 ```
 
 Only download the full ASR System dependencies if you select `ASR System` in
-OpenTypeless:
+SpeakType:
 
 ```powershell
 modelscope download --model xukaituo/FireRedVAD --local_dir .\pretrained_models\FireRedVAD
@@ -101,9 +101,9 @@ pretrained_models\FireRedVAD\Stream-VAD
 pretrained_models\FireRedASR2-AED
 ```
 
-## Add The OpenTypeless API
+## Add The SpeakType API
 
-Create `opentypeless_api.py` in the cloned `FireRedASR2S` directory.
+Create `speaktype_api.py` in the cloned `FireRedASR2S` directory.
 
 The import and inference calls below are intentionally isolated in
 `load_model()` and `transcribe()`, because FireRedASR2S upstream code may change
@@ -111,7 +111,7 @@ its Python entrypoints. Keep the HTTP contract stable even if you adjust the
 model-loading code.
 
 ```python
-# opentypeless_api.py
+# speaktype_api.py
 import os
 import tempfile
 from fastapi import FastAPI, File, Form, UploadFile
@@ -192,7 +192,7 @@ Run from PowerShell in the `FireRedASR2S` directory:
 
 ```powershell
 .\.venv311\Scripts\Activate.ps1
-uvicorn opentypeless_api:app --host 0.0.0.0 --port 50001
+uvicorn speaktype_api:app --host 0.0.0.0 --port 50001
 ```
 
 The wrapper defaults to CPU. If CUDA is available, enable GPU before starting
@@ -202,7 +202,7 @@ uvicorn:
 python -c "import torch; print(torch.__version__); print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'no cuda')"
 
 $env:FIREREDASR2S_USE_GPU = "true"
-uvicorn opentypeless_api:app --host 0.0.0.0 --port 50001
+uvicorn speaktype_api:app --host 0.0.0.0 --port 50001
 ```
 
 Restart uvicorn after changing `FIREREDASR2S_USE_GPU`. A model that has already
@@ -225,7 +225,7 @@ curl.exe http://127.0.0.1:50001/api/v1/asr `
   -F "return_timestamp=true"
 ```
 
-## OpenTypeless Settings
+## SpeakType Settings
 
 In Settings -> AI Polish:
 
@@ -287,7 +287,7 @@ The wrapper should return events:
 { "type": "error", "message": "..." }
 ```
 
-In OpenTypeless settings:
+In SpeakType settings:
 
 - STT Provider: `FireRedASR2S Streaming`
 - FireRedASR2S WebSocket URL: `ws://127.0.0.1:50002/ws/asr`
@@ -301,7 +301,7 @@ Start the streaming wrapper on port `50002`:
 ```powershell
 .\.venv310\Scripts\Activate.ps1
 $env:FIREREDASR2S_USE_GPU = "true"
-uvicorn opentypeless_api:app --host 0.0.0.0 --port 50002
+uvicorn speaktype_api:app --host 0.0.0.0 --port 50002
 ```
 
 Optional latency/quality knobs:
@@ -324,8 +324,8 @@ $env:FIREREDASR2S_STREAM_VAD_MODEL_DIR = "D:\Projects\ARCHIVE\FireRedASR2S\pretr
 Expected streaming logs look like this:
 
 ```text
-[OpenTypeless] streaming vad speech_end frame=...
-[OpenTypeless] streaming segment idx=1, reason=vad_speech_end, samples=..., vad_ms=..., asr_ms=..., segment_ms=..., total_ms=..., device=gpu, beam_size=1, use_half=False
+[SpeakType] streaming vad speech_end frame=...
+[SpeakType] streaming segment idx=1, reason=vad_speech_end, samples=..., vad_ms=..., asr_ms=..., segment_ms=..., total_ms=..., device=gpu, beam_size=1, use_half=False
 ```
 
 If you only see one `streaming segment` log after stopping recording, the VAD did
@@ -341,7 +341,7 @@ connection rejected (403 Forbidden)
 ```
 
 the server is running, but the FastAPI app did not accept the WebSocket route.
-Usually this means `opentypeless_api.py` only has `POST /api/v1/asr` and is
+Usually this means `speaktype_api.py` only has `POST /api/v1/asr` and is
 missing:
 
 ```python
@@ -356,9 +356,9 @@ stop latency, use the segmented Stream VAD implementation described above.
 
 ## Expected Runtime Behavior
 
-OpenTypeless sends `multipart/form-data`:
+SpeakType sends `multipart/form-data`:
 
-- `file`: `opentypeless-session.wav`
+- `file`: `speaktype-session.wav`
 - `language`: `auto`, `zh`, `en`, etc.
 - `model`: `aed` or `asr_system`
 - `return_timestamp`: `true`
@@ -385,7 +385,7 @@ This shape is also accepted:
 }
 ```
 
-If `text` is missing, OpenTypeless joins `sentences[].text`.
+If `text` is missing, SpeakType joins `sentences[].text`.
 
 Timestamp fields are printed in Rust/Tauri logs only. Look for:
 
@@ -395,11 +395,11 @@ FireRedASR2S timestamp fields
 
 ## Troubleshooting
 
-If OpenTypeless cannot connect:
+If SpeakType cannot connect:
 
 - Confirm the server is running.
 - Open `http://127.0.0.1:50001/health` in a browser.
-- Confirm OpenTypeless uses `http://127.0.0.1:50001/api/v1/asr`.
+- Confirm SpeakType uses `http://127.0.0.1:50001/api/v1/asr`.
 - `GET /api/v1/asr` returning `405 Method Not Allowed` is acceptable; the real
   ASR endpoint is POST-only.
 
@@ -429,7 +429,7 @@ If the server logs show `AssertionError` while loading `cmvn.ark`:
 
 ```powershell
 $env:FIREREDASR2S_AED_MODEL_DIR = "D:\path\to\FireRedASR2-AED"
-uvicorn opentypeless_api:app --host 0.0.0.0 --port 50001
+uvicorn speaktype_api:app --host 0.0.0.0 --port 50001
 ```
 
 If `pip install -r requirements.txt` cannot find `torch==...+cu118`:

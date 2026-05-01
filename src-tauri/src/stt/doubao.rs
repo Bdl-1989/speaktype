@@ -147,7 +147,7 @@ impl DoubaoProvider {
     fn build_full_client_request(config: &SttConfig) -> Result<Vec<u8>> {
         let payload = json!({
             "user": {
-                "uid": format!("opentypeless-{}", Uuid::new_v4()),
+                "uid": format!("speaktype-{}", Uuid::new_v4()),
                 "appid": config.app_id
             },
             "audio": {
@@ -529,8 +529,8 @@ mod tests {
 
     #[test]
     fn keeps_existing_candidate_when_later_candidate_is_shorter() {
-        let current = "OpenTypeless now has streaming speech recognition and low-latency polishing";
-        let candidate = "OpenTypeless now has streaming speech recognition";
+        let current = "SpeakType now has streaming speech recognition and low-latency polishing";
+        let candidate = "SpeakType now has streaming speech recognition";
         assert_eq!(
             DoubaoProvider::merge_final_candidate(Some(current), candidate),
             current

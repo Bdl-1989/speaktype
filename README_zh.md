@@ -1,6 +1,6 @@
-# OpenTypeless
+# SpeakType
 
-OpenTypeless 是一个基于 `Tauri`、`Rust`、`React` 和 `TypeScript` 的轻量级桌面语音输入工具。
+SpeakType 是一个基于 `Tauri`、`Rust`、`React` 和 `TypeScript` 的轻量级桌面语音输入工具。
 
 当前这个精简版本只专注一条主链路：
 

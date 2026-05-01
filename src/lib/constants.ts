@@ -1,7 +1,7 @@
-export const APP_NAME = 'OpenTypeless'
+export const APP_NAME = 'SpeakType'
 export const APP_VERSION = 'v0.1.0'
-export const APP_REPO_URL = 'https://github.com/tover0314-w/opentypeless'
-export const APP_LICENSE_URL = 'https://github.com/tover0314-w/opentypeless/blob/main/LICENSE'
+export const APP_REPO_URL = 'https://github.com/tover0314-w/speaktype'
+export const APP_LICENSE_URL = 'https://github.com/tover0314-w/speaktype/blob/main/LICENSE'
 
 export const STT_PROVIDER_LABEL =
   'Doubao Streaming ASR 2.0 / FunASR Local / FunASR Offline / SenseVoice Local / Whisper Local / FireRedASR2S Local / FireRedASR2S Streaming'

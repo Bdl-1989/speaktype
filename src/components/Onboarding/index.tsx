@@ -17,7 +17,7 @@ export function Onboarding() {
 
   const titles = [
     {
-      title: 'Welcome to OpenTypeless',
+      title: 'Welcome to SpeakType',
       subtitle: 'A lightweight voice-to-text tool for any desktop app',
     },
     {

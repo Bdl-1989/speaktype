@@ -1,7 +1,7 @@
 # Whisper Local Windows Quickstart
 
 This guide runs a local Whisper-compatible transcription service for
-OpenTypeless `Whisper Local`.
+SpeakType `Whisper Local`.
 
 The recommended model is `Systran/faster-whisper-large-v3-turbo`, because it is
 usually stronger than SenseVoice for English and mixed Chinese/English
@@ -65,7 +65,7 @@ curl.exe http://127.0.0.1:8001/v1/audio/transcriptions `
   -F "response_format=json"
 ```
 
-## OpenTypeless Settings
+## SpeakType Settings
 
 In Settings -> AI Polish:
 
@@ -78,9 +78,9 @@ Use `Test STT connection` before recording.
 
 ## Expected Runtime Behavior
 
-OpenTypeless sends `multipart/form-data`:
+SpeakType sends `multipart/form-data`:
 
-- `file`: `opentypeless-session.wav`
+- `file`: `speaktype-session.wav`
 - `model`: `Systran/faster-whisper-large-v3-turbo`
 - `response_format`: `json`
 - `language`: omitted when Speech Language is `Auto Detect`
@@ -98,11 +98,11 @@ as SenseVoice and FunASR offline.
 
 ## Troubleshooting
 
-If OpenTypeless cannot connect:
+If SpeakType cannot connect:
 
 - Confirm the container is running.
 - Open `http://127.0.0.1:8001/v1/models`.
-- Confirm OpenTypeless uses `http://127.0.0.1:8001/v1/audio/transcriptions`.
+- Confirm SpeakType uses `http://127.0.0.1:8001/v1/audio/transcriptions`.
 
 If the first request is slow:
 

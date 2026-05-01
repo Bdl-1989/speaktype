@@ -1,6 +1,6 @@
 # FunASR / Paraformer Windows Quickstart
 
-This guide runs the FunASR runtime in Docker Desktop on Windows and exposes a local WebSocket endpoint for OpenTypeless.
+This guide runs the FunASR runtime in Docker Desktop on Windows and exposes a local WebSocket endpoint for SpeakType.
 
 ## Prerequisites
 
@@ -58,13 +58,13 @@ cd FunASR/runtime/python/websocket
 python3 funasr_wss_client.py --host "127.0.0.1" --port 10095 --mode 2pass
 ```
 
-OpenTypeless should use:
+SpeakType should use:
 
 ```text
 ws://127.0.0.1:10096
 ```
 
-## OpenTypeless Settings
+## SpeakType Settings
 
 In Settings -> AI Polish:
 

@@ -1,9 +1,9 @@
 # SenseVoice Local Timestamp Windows Quickstart
 
-This guide runs SenseVoice in a local Docker container for OpenTypeless
+This guide runs SenseVoice in a local Docker container for SpeakType
 `SenseVoice Local + Timestamp`.
 
-This provider is buffered: OpenTypeless records locally, applies VAD, sends one
+This provider is buffered: SpeakType records locally, applies VAD, sends one
 WAV file after recording stops, then receives the final transcript and timestamp
 fields.
 
@@ -21,16 +21,16 @@ Run from PowerShell:
 git clone https://github.com/FunAudioLLM/SenseVoice.git
 cd SenseVoice
 
-docker build -t sensevoice-opentypeless .
+docker build -t sensevoice-speaktype .
 ```
 
-## Add The OpenTypeless API
+## Add The SpeakType API
 
 The official SenseVoice API does not expose `output_timestamp` in the HTTP
 request. Add a small patched API file in the cloned SenseVoice directory:
 
 ```python
-# opentypeless_api.py
+# speaktype_api.py
 import os
 import tempfile
 from fastapi import FastAPI, File, Form, UploadFile
@@ -103,16 +103,16 @@ Run from PowerShell in the SenseVoice directory:
 ```powershell
 docker run --name sensevoice-local `
   -p 50000:50000 `
-  -v "${PWD}\opentypeless_api.py:/app/opentypeless_api.py" `
+  -v "${PWD}\speaktype_api.py:/app/speaktype_api.py" `
   -e SENSEVOICE_DEVICE=cpu `
-  -it sensevoice-opentypeless `
-  uvicorn opentypeless_api:app --host 0.0.0.0 --port 50000
+  -it sensevoice-speaktype `
+  uvicorn speaktype_api:app --host 0.0.0.0 --port 50000
 ```
 
 For GPU, change `SENSEVOICE_DEVICE` to `cuda:0` and run Docker with the NVIDIA
 runtime configured for your machine.
 
-## OpenTypeless Settings
+## SpeakType Settings
 
 In Settings -> AI Polish:
 
@@ -125,9 +125,9 @@ Use `Test STT connection` before recording.
 
 ## Expected Runtime Behavior
 
-OpenTypeless sends `multipart/form-data`:
+SpeakType sends `multipart/form-data`:
 
-- `file`: `opentypeless-session.wav`
+- `file`: `speaktype-session.wav`
 - `lang`: `auto`, `zh`, `en`, `ja`, or `ko`
 - `use_itn`: `true` / `false`
 - `output_timestamp`: `true`
@@ -151,17 +151,17 @@ SenseVoice timestamp fields
 
 ## Troubleshooting
 
-If OpenTypeless cannot connect:
+If SpeakType cannot connect:
 
 - Confirm the container is running.
 - Open `http://127.0.0.1:50000/health` in a browser.
-- Confirm OpenTypeless uses `http://127.0.0.1:50000/api/v1/asr`.
+- Confirm SpeakType uses `http://127.0.0.1:50000/api/v1/asr`.
 - `GET /api/v1/asr` returning `405 Method Not Allowed` is acceptable; the real
   ASR endpoint is POST-only.
 
 If timestamp is missing:
 
-- Confirm you are running `opentypeless_api.py`, not the stock `api.py`.
+- Confirm you are running `speaktype_api.py`, not the stock `api.py`.
 - Confirm `output_timestamp` is passed to `m.generate`.
 - Confirm `merge_vad=False` when `output_timestamp=True`.
 - Check the container logs for SenseVoice model warnings.
