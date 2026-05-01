@@ -62,6 +62,23 @@ npm run tauri build
 
 ## Setup
 
+### Recommended local deployment
+
+If you want a local speech-to-text setup first, start with FireRedASR2S:
+
+- [FireRedASR2S Local + Timestamp Quickstart](docs/fireredasr2s-local-timestamp-quickstart.md)
+
+Other local quickstarts:
+
+- [SenseVoice Local + Timestamp Quickstart](docs/sensevoice-local-timestamp-quickstart.md)
+- [Whisper Local Quickstart](docs/whisper-local-quickstart.md)
+- [FunASR Offline + Timestamp Quickstart](docs/funasr-offline-timestamp-quickstart.md)
+- [FunASR Windows Quickstart](docs/funasr-windows-quickstart.md)
+
+For the full integration overview, see:
+
+- [Model Integration Guides](docs/model-integration-guides.md)
+
 On first launch, the app asks for:
 
 - `Doubao App ID` for speech recognition
@@ -103,9 +120,9 @@ Key backend modules:
 
 ## Notes
 
-- This build is **not** the old multi-provider/cloud version anymore
-- Existing old settings files are tolerated, but the app now uses the reduced config model
-- Keyboard output is the default and only active output path in this simplified build
+- SpeakType is designed for local-first voice input workflows
+- API keys and provider settings are stored locally on your device
+- Keyboard output is optimized for use in any desktop app
 
 ## License
 

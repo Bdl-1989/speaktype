@@ -62,6 +62,23 @@ npm run tauri build
 
 ## 初始配置
 
+### 推荐本地部署
+
+如果你先想把本地语音识别跑起来，优先看 FireRedASR2S：
+
+- [FireRedASR2S 本地 + 时间戳 Quickstart](docs/fireredasr2s-local-timestamp-quickstart.md)
+
+其他本地 quickstart：
+
+- [SenseVoice 本地 + 时间戳 Quickstart](docs/sensevoice-local-timestamp-quickstart.md)
+- [Whisper 本地 Quickstart](docs/whisper-local-quickstart.md)
+- [FunASR 离线 + 时间戳 Quickstart](docs/funasr-offline-timestamp-quickstart.md)
+- [FunASR Windows Quickstart](docs/funasr-windows-quickstart.md)
+
+完整接入总览见：
+
+- [模型接入教程](docs/model-integration-guides.md)
+
 首次启动时，应用会要求填写：
 
 - `豆包 App ID`
@@ -103,9 +120,9 @@ src-tauri/src/    Rust 后端
 
 ## 说明
 
-- 这个版本已经不是之前那个多 provider / cloud / pro 的产品形态
-- 旧配置文件仍可读取，但应用现在只使用精简后的配置模型
-- 当前精简版默认只使用键盘模拟输出
+- SpeakType 面向本地优先的语音输入工作流
+- API Key 和 provider 配置会保存在本机
+- 键盘模拟输出适合在任意桌面应用中使用
 
 ## 模型接入教程（完整拷贝）
 
